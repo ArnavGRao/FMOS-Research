@@ -1,0 +1,390 @@
+"""Partner A Phase 1 CLI: smoke tests, 405-prompt calibration sweeps & live status."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from dataclasses import asdict
+from pathlib import Path
+from typing import Annotated, Literal
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from src.harness.config import LocalHarnessSettings
+from src.harness.dataset import read_dataset_jsonl
+from src.harness.manifests import load_prompts_config, load_router_manifest
+from src.harness.runners import LlamaCppServerRunner, LocalInferenceRunner, OllamaLocalRunner
+from src.harness.schemas import ReasoningEffort
+from src.harness.validator import validate_routing_jsonl
+from src.harness.vram import HardwareMonitor
+from src.router.registry import (
+    ollama_pull_model,
+    ollama_remove_model,
+    ollama_unload_model,
+    resolve_ollama_source,
+)
+from src.router.runner import (
+    format_mode_suffix,
+    run_local_router_sweep,
+    run_model_smoke_test,
+)
+
+cli = typer.Typer(
+    name="fmos-router",
+    help="Partner A Architecture 2 Local Quantized Router CLI (Phase 1 Calibration & Smoke Tests).",
+    no_args_is_help=True,
+)
+console = Console()
+
+
+def _parse_csv(raw: str | None) -> list[str] | None:
+    if not raw or raw.strip().lower() == "all":
+        return None
+    return [tok.strip() for tok in raw.split(",") if tok.strip()]
+
+
+def _build_runner(settings: LocalHarnessSettings, monitor: HardwareMonitor) -> LocalInferenceRunner:
+    if settings.fmos_local_backend == "ollama":
+        return OllamaLocalRunner(settings, monitor=monitor, verify_gpu_offload=True)
+    return LlamaCppServerRunner(settings, monitor=monitor)
+
+
+@cli.command("plan")
+def show_plan(
+    manifest_path: Annotated[Path, typer.Option()] = Path("configs/models_4gb.yaml"),
+    prompts_path: Annotated[Path, typer.Option()] = Path("configs/prompts.yaml"),
+) -> None:
+    """Display Partner A's exact Phase 1 calibration sweep matrix."""
+    manifest = load_router_manifest(manifest_path)
+    prompts_cfg = load_prompts_config(prompts_path)
+    n_templates = len(prompts_cfg["router_4class_templates"])
+
+    table = Table(title=f"Partner A Phase 1 Calibration Plan ({manifest.machine_tag}, 405 prompts)")
+    table.add_column("Model ID", style="green")
+    table.add_column("Quant")
+    table.add_column("Weight (GB)", justify="right")
+    table.add_column("Reasoning")
+    table.add_column("Ollama HF Source")
+    table.add_column("Sweeps", justify="right")
+
+    total_sweeps = 0
+    for model in manifest.models:
+        for qname in model.quantizations:
+            src = resolve_ollama_source(model.model_id, qname)
+            sweeps = n_templates * 2 * len(model.reasoning_modes)
+            total_sweeps += sweeps
+            table.add_row(
+                model.model_id,
+                qname,
+                f"{src.actual_weight_gb:.2f}",
+                "/".join(model.reasoning_modes),
+                src.ollama_ref,
+                str(sweeps),
+            )
+    console.print(table)
+    console.print(
+        f"[bold cyan]Total:[/bold cyan] {len(manifest.models)} models, "
+        f"{sum(len(m.quantizations) for m in manifest.models)} quant files, "
+        f"{total_sweeps} calibration sweeps x 405 prompts = {total_sweeps * 405:,} decisions."
+    )
+
+
+@cli.command("smoke-test")
+def smoke_test(
+    models: Annotated[str, typer.Option(help="Comma-separated model IDs or 'all'.")] = "all",
+    quants: Annotated[str, typer.Option(help="Comma-separated quants or 'all'.")] = "all",
+    pull: Annotated[bool, typer.Option(help="Pull missing Ollama HF GGUFs automatically.")] = True,
+    cleanup: Annotated[
+        bool, typer.Option(help="Remove pulled model after test to save disk.")
+    ] = False,
+    manifest_path: Annotated[Path, typer.Option()] = Path("configs/models_4gb.yaml"),
+    calibration_path: Annotated[Path, typer.Option()] = Path("data/calibration_405.jsonl"),
+) -> None:
+    """Run Partner A Step 2: 5-prompt GPU smoke test per (model, quant) verifying 100% GPU load."""
+    settings = LocalHarnessSettings()
+    manifest = load_router_manifest(manifest_path)
+    cal_records = read_dataset_jsonl(calibration_path)
+    model_filter = _parse_csv(models)
+    quant_filter = _parse_csv(quants)
+
+    report_path = settings.machine_results_dir / "smoke_test_report.json"
+    existing: dict[str, dict[str, object]] = {}
+    if report_path.exists():
+        for entry in json.loads(report_path.read_text(encoding="utf-8")):
+            existing[f"{entry['model_id']}:{entry['quant_level']}:{entry['reasoning_effort']}"] = (
+                entry
+            )
+
+    async def _run() -> None:
+        mon = HardwareMonitor(
+            gpu_index=settings.fmos_gpu_index,
+            poll_interval_ms=settings.fmos_vram_poll_interval_ms,
+        )
+        runner = _build_runner(settings, mon)
+        try:
+            for model in manifest.models:
+                if model_filter and model.model_id not in model_filter:
+                    continue
+                for qname in model.quantizations:
+                    if quant_filter and qname not in quant_filter:
+                        continue
+                    src = resolve_ollama_source(model.model_id, qname)
+                    if pull and settings.fmos_local_backend == "ollama":
+                        console.print(
+                            f"[cyan]Pulling[/cyan] {src.ollama_ref} ({src.actual_weight_gb:.2f} GB)"
+                        )
+                        ollama_pull_model(src.ollama_ref, ollama_host=settings.ollama_host)
+
+                    efforts = [
+                        ReasoningEffort(e) for e in model.reasoning_modes if e in {"off", "low"}
+                    ]
+                    for effort in efforts:
+                        res = await run_model_smoke_test(
+                            calibration_records=cal_records,
+                            runner=runner,
+                            settings=settings,
+                            model_id=model.model_id,
+                            quant_level=qname,
+                            manifest_path=manifest_path,
+                            reasoning_effort=effort,
+                            model_tag_override=src.ollama_ref
+                            if settings.fmos_local_backend == "ollama"
+                            else None,
+                            monitor=mon,
+                        )
+                        key = f"{res.model_id}:{res.quant_level}:{res.reasoning_effort}"
+                        existing[key] = asdict(res)
+                        status_tag = "[green]PASS[/green]" if res.passed else "[red]FAIL[/red]"
+                        console.print(
+                            f"  {status_tag} {res.model_id} {res.quant_level} "
+                            f"\\[{effort.value}] | "
+                            f"parsed={res.valid_parses}/{res.prompts_tested} | "
+                            f"vram={res.peak_vram_mb:.0f}MiB | "
+                            f"lat={res.mean_latency_ms:.1f}ms | {res.mean_tokens_per_sec:.1f} tok/s"
+                        )
+                        report_path.parent.mkdir(parents=True, exist_ok=True)
+                        report_path.write_text(
+                            json.dumps(list(existing.values()), indent=2) + "\n", encoding="utf-8"
+                        )
+
+                    if settings.fmos_local_backend == "ollama":
+                        ollama_unload_model(src.ollama_ref, ollama_host=settings.ollama_host)
+                        if cleanup:
+                            ollama_remove_model(src.ollama_ref, ollama_host=settings.ollama_host)
+        finally:
+            await runner.aclose()
+            mon.shutdown()
+
+    asyncio.run(_run())
+
+
+@cli.command("calibrate")
+def calibrate(
+    models: Annotated[str, typer.Option(help="Comma-separated model IDs or 'all'.")] = "all",
+    quants: Annotated[str, typer.Option(help="Comma-separated quants or 'all'.")] = "all",
+    templates: Annotated[
+        str, typer.Option(help="Comma-separated template IDs or 'all'.")
+    ] = "all",
+    modes: Annotated[
+        str, typer.Option(help="Comma-separated adaptation modes (zero_shot,few_shot).")
+    ] = "zero_shot,few_shot",
+    reasoning: Annotated[
+        str, typer.Option(help="Reasoning modes to run: 'all', 'off', or 'low'.")
+    ] = "all",
+    pull: Annotated[bool, typer.Option(help="Pull missing Ollama HF GGUFs automatically.")] = True,
+    cleanup: Annotated[
+        bool, typer.Option(help="Remove pulled model after finishing its sweeps to save disk.")
+    ] = True,
+    manifest_path: Annotated[Path, typer.Option()] = Path("configs/models_4gb.yaml"),
+    prompts_path: Annotated[Path, typer.Option()] = Path("configs/prompts.yaml"),
+    calibration_path: Annotated[Path, typer.Option()] = Path("data/calibration_405.jsonl"),
+) -> None:
+    """Run Partner A Phase 1 calibration sweeps strictly on the 405-prompt Calibration split."""
+    if "locked_test" in calibration_path.name.lower():
+        console.print("[bold red]Blocked:[/bold red] Phase 1 must NEVER touch locked_test!")
+        raise typer.Exit(code=1)
+
+    settings = LocalHarnessSettings()
+    manifest = load_router_manifest(manifest_path)
+    prompts_cfg = load_prompts_config(prompts_path)
+    cal_records = read_dataset_jsonl(calibration_path)
+    if any(r.split != "calibration" for r in cal_records):
+        console.print("[bold red]Blocked:[/bold red] Non-calibration records detected in input!")
+        raise typer.Exit(code=1)
+
+    model_filter = _parse_csv(models)
+    quant_filter = _parse_csv(quants)
+    all_template_ids = list(prompts_cfg["router_4class_templates"].keys())
+    tmpl_filter = _parse_csv(templates) or all_template_ids
+    mode_list: list[Literal["zero_shot", "few_shot"]] = [
+        m  # type: ignore[misc]
+        for m in (_parse_csv(modes) or ["zero_shot", "few_shot"])
+        if m in {"zero_shot", "few_shot"}
+    ]
+
+    async def _run() -> None:
+        mon = HardwareMonitor(
+            gpu_index=settings.fmos_gpu_index,
+            poll_interval_ms=settings.fmos_vram_poll_interval_ms,
+        )
+        runner = _build_runner(settings, mon)
+        try:
+            for model in manifest.models:
+                if model_filter and model.model_id not in model_filter:
+                    continue
+                allowed_efforts = [ReasoningEffort(e) for e in model.reasoning_modes]
+                if reasoning in {"off", "low"}:
+                    efforts = [e for e in allowed_efforts if e.value == reasoning]
+                else:
+                    efforts = allowed_efforts
+                if not efforts:
+                    continue
+
+                for qname in model.quantizations:
+                    if quant_filter and qname not in quant_filter:
+                        continue
+                    src = resolve_ollama_source(model.model_id, qname)
+
+                    # Skip pulling if EVERY requested sweep file already has all 405 validated rows
+                    pending_jobs: list[
+                        tuple[ReasoningEffort, Literal["zero_shot", "few_shot"], str, Path]
+                    ] = []
+                    for effort in efforts:
+                        for mode in mode_list:
+                            suffix = format_mode_suffix(mode, effort)
+                            for tmpl in tmpl_filter:
+                                out_file = (
+                                    settings.machine_results_dir
+                                    / f"{model.model_id}_{qname}_{suffix}_{tmpl}.jsonl"
+                                )
+                                if out_file.exists():
+                                    cnt, errs = validate_routing_jsonl(out_file)
+                                    if cnt == len(cal_records) and not errs:
+                                        continue
+                                pending_jobs.append((effort, mode, tmpl, out_file))
+
+                    if not pending_jobs:
+                        console.print(
+                            f"[dim]Skipping {model.model_id} {qname} — all requested sweeps "
+                            "already complete & validated.[/dim]"
+                        )
+                        continue
+
+                    if pull and settings.fmos_local_backend == "ollama":
+                        console.print(
+                            f"[bold cyan]Pulling[/bold cyan] {src.ollama_ref} "
+                            f"({src.actual_weight_gb:.2f} GB)..."
+                        )
+                        ollama_pull_model(src.ollama_ref, ollama_host=settings.ollama_host)
+
+                    # Mandatory 5-prompt GPU smoke check before sweeping this quant
+                    smoke = await run_model_smoke_test(
+                        calibration_records=cal_records,
+                        runner=runner,
+                        settings=settings,
+                        model_id=model.model_id,
+                        quant_level=qname,
+                        manifest_path=manifest_path,
+                        reasoning_effort=pending_jobs[0][0],
+                        model_tag_override=src.ollama_ref
+                        if settings.fmos_local_backend == "ollama"
+                        else None,
+                        monitor=mon,
+                    )
+                    if not smoke.passed:
+                        console.print(
+                            f"[bold red]Smoke test FAILED for {model.model_id} {qname}:[/bold red] "
+                            f"{smoke}"
+                        )
+                        raise typer.Exit(code=1)
+                    console.print(
+                        f"[green]Smoke PASS[/green] {model.model_id} {qname} | "
+                        f"vram={smoke.peak_vram_mb:.0f}MiB | {smoke.mean_latency_ms:.1f}ms | "
+                        f"{smoke.mean_tokens_per_sec:.1f} tok/s"
+                    )
+
+                    for idx, (effort, mode, tmpl, out_file) in enumerate(pending_jobs, start=1):
+                        console.print(
+                            f"  [{idx}/{len(pending_jobs)}] Sweeping {model.model_id} {qname} "
+                            f"{mode}/{effort.value}/{tmpl} -> {out_file.name}"
+                        )
+
+                        def _cb(done: int, total: int, _pid: str) -> None:
+                            if done % 100 == 0 or done == total:
+                                console.print(f"    progress: {done}/{total}")
+
+                        await run_local_router_sweep(
+                            records=cal_records,
+                            runner=runner,
+                            settings=settings,
+                            model_id=model.model_id,
+                            quant_level=qname,
+                            manifest_path=manifest_path,
+                            prompts_path=prompts_path,
+                            template_id=tmpl,
+                            adaptation_mode=mode,
+                            reasoning_effort=effort,
+                            output_path=out_file,
+                            monitor=mon,
+                            split_tag="calibration",
+                            model_tag_override=src.ollama_ref
+                            if settings.fmos_local_backend == "ollama"
+                            else None,
+                            warmup=(idx == 1),
+                            progress_callback=_cb,
+                        )
+                        cnt, errs = validate_routing_jsonl(out_file)
+                        if errs or cnt != len(cal_records):
+                            console.print(
+                                f"[bold red]Validation error[/bold red] on {out_file.name}: "
+                                f"rows={cnt}, errs={errs[:5]}"
+                            )
+                            raise typer.Exit(code=1)
+                        console.print(
+                            f"    [green]Validated[/green] {out_file.name} ({cnt} rows, 0 errors)"
+                        )
+
+                    if settings.fmos_local_backend == "ollama":
+                        ollama_unload_model(src.ollama_ref, ollama_host=settings.ollama_host)
+                        if cleanup and not model.is_cross_gpu_anchor:
+                            ollama_remove_model(src.ollama_ref, ollama_host=settings.ollama_host)
+        finally:
+            await runner.aclose()
+            mon.shutdown()
+
+    asyncio.run(_run())
+
+
+@cli.command("status")
+def status(
+    manifest_path: Annotated[Path, typer.Option()] = Path("configs/models_4gb.yaml"),
+    results_dir: Annotated[Path, typer.Option()] = Path("results/raw/rtx3050_4gb"),
+) -> None:
+    """Report Partner A Phase 1 calibration sweep completion & schema health."""
+    manifest = load_router_manifest(manifest_path)
+    files = sorted(results_dir.glob("*.jsonl")) if results_dir.exists() else []
+    table = Table(title=f"Partner A Calibration Logs ({results_dir})")
+    table.add_column("File", style="cyan")
+    table.add_column("Rows", justify="right")
+    table.add_column("Valid")
+    for fp in files:
+        cnt, errs = validate_routing_jsonl(fp)
+        badge = (
+            "[green]OK[/green]" if not errs and cnt == 405 else f"[yellow]{len(errs)} err[/yellow]"
+        )
+        table.add_row(fp.name, str(cnt), badge)
+    console.print(table)
+    total_expected = sum(len(m.quantizations) * len(m.reasoning_modes) * 6 for m in manifest.models)
+    console.print(
+        f"[bold]Completed files:[/bold] {len(files)} / {total_expected} Phase 1 calibration files."
+    )
+
+
+def main() -> None:
+    cli()
+
+
+if __name__ == "__main__":
+    main()

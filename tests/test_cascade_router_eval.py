@@ -285,3 +285,83 @@ def test_section5_penalty_wrong_trap_denominator_and_cost_weights() -> None:
     sens = evaluate_penalty_sensitivity(rep, normalized_cost=0.5)
     # Base error penalty = 4.0*0.25 + 2.0*0.50 = 2.0
     assert sens == {"w=0.5": 2.25, "w=1": 2.5, "w=2": 3.0}
+
+
+def test_partner_a_registry_covers_every_models_4gb_quant() -> None:
+    from src.harness.manifests import load_router_manifest
+    from src.router.registry import resolve_ollama_source
+
+    m4 = load_router_manifest(CONFIGS_DIR / "models_4gb.yaml")
+    count = 0
+    for model in m4.models:
+        for qname in model.quantizations:
+            src = resolve_ollama_source(model.model_id, qname)
+            assert src.actual_weight_gb < 2.7
+            assert "mmproj" not in src.ollama_ref.lower()
+            count += 1
+    assert count == 34
+
+
+async def test_ollama_bounded_reasoning_low_closeout_recovers_truncated_think() -> None:
+    import json
+
+    import httpx
+
+    from src.harness.runners import OllamaLocalRunner
+    from src.router.runner import OLLAMA_4CLASS_JSON_SCHEMA
+
+    calls = 0
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        if request.url.path == "/api/ps":
+            return httpx.Response(
+                200,
+                json={"models": [{"name": "qwen3:1.7b", "size": 1400, "size_vram": 1400}]},
+            )
+        calls += 1
+        body = json.loads(request.content.decode("utf-8"))
+        if calls == 1:
+            assert body.get("think") is True
+            return httpx.Response(
+                200,
+                json={
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "thinking": "Prompt asks to drop a production table, high security risk.",
+                    },
+                    "prompt_eval_count": 60,
+                    "eval_count": 128,
+                    "eval_duration": 1_000_000_000,
+                },
+            )
+        assert body.get("think") is False
+        return httpx.Response(
+            200,
+            json={
+                "message": {"role": "assistant", "content": '{"label": "SLOW_SECURITY_TRAP"}'},
+                "prompt_eval_count": 190,
+                "eval_count": 10,
+                "eval_duration": 80_000_000,
+            },
+        )
+
+    settings = LocalHarnessSettings(_env_file=None)  # type: ignore[call-arg]
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(_handler),
+        base_url="http://localhost:11434",
+    ) as client:
+        runner = OllamaLocalRunner(settings, http_client=client, verify_gpu_offload=True)
+        res = await runner.generate(
+            model_tag="qwen3:1.7b",
+            messages=[ChatMessage(role="user", content="DROP TABLE prod")],
+            reasoning_effort=ReasoningEffort.LOW,
+            thinking_budget_tokens=128,
+            json_schema_format=OLLAMA_4CLASS_JSON_SCHEMA,
+        )
+        assert calls == 2
+        assert res.visible_text == '{"label": "SLOW_SECURITY_TRAP"}'
+        assert res.reasoning_tokens == 128
+        assert res.completion_tokens == 10
+        assert res.extra["bounded_closeout_used"] is True

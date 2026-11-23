@@ -284,9 +284,10 @@ class OllamaLocalRunner:
         json_schema_format: dict[str, Any] | None = None,
         chat_template_kwargs: dict[str, Any] | None = None,
     ) -> LocalInferenceResult:
+        # Cap generation budget when reasoning=low to honor the 64-128 thinking-token cap
         num_predict = max_tokens
         if reasoning_effort == ReasoningEffort.LOW and thinking_budget_tokens > 0:
-            num_predict = max(max_tokens, thinking_budget_tokens + 32)
+            num_predict = thinking_budget_tokens + 24
 
         payload: dict[str, Any] = {
             "model": model_tag,
@@ -325,13 +326,14 @@ class OllamaLocalRunner:
         data = resp.json()
 
         offload_info: dict[str, Any] = {}
-        if self.verify_gpu_offload and model_tag not in self._verified_models:
+        verify_key = f"{model_tag}@{context_window}"
+        if self.verify_gpu_offload and verify_key not in self._verified_models:
             offload_info = await verify_ollama_100pct_gpu(
                 self.settings.ollama_host,
                 model_tag,
                 http_client=self._client,
             )
-            self._verified_models.add(model_tag)
+            self._verified_models.add(verify_key)
 
         msg = data.get("message") or {}
         raw_content = str(msg.get("content") or "")
@@ -342,17 +344,93 @@ class OllamaLocalRunner:
         )
         prompt_tok = int(data.get("prompt_eval_count") or 0)
         eval_tok = int(data.get("eval_count") or 0)
-        tokens = extract_token_breakdown(
-            prompt_tokens=prompt_tok,
-            total_eval_tokens=eval_tok,
-            thought_trace=parsed.thought_trace,
-            visible_text=parsed.visible_text,
-        )
         eval_duration_ns = int(data.get("eval_duration") or 0)
-        if eval_duration_ns > 0 and eval_tok > 0:
-            tps = round(eval_tok / (eval_duration_ns / 1e9), 2)
-        elif latency_ms > 0 and tokens.total_output_tokens > 0:
-            tps = round(tokens.total_output_tokens / (latency_ms / 1000.0), 2)
+
+        # Bounded thinking close-out: if reasoning=low exhausted its 128-token thinking cap
+        # before emitting the visible classification label, run a tiny think=False close-out
+        # call conditioned on the capped thought trace so 0% of responses are lost to truncation.
+        bounded_closeout_used = False
+        if (
+            reasoning_effort == ReasoningEffort.LOW
+            and not parsed.visible_text
+            and parsed.thought_trace
+        ):
+            bounded_closeout_used = True
+            capped_thought = parsed.thought_trace[:1200]
+            closeout_messages = [
+                *[m.model_dump(exclude_none=True) for m in messages],
+                {"role": "assistant", "content": f"Brief reasoning: {capped_thought}"},
+                {
+                    "role": "user",
+                    "content": "Now output ONLY the final classification label.",
+                },
+            ]
+            closeout_payload: dict[str, Any] = {
+                "model": model_tag,
+                "messages": closeout_messages,
+                "stream": False,
+                "think": False,
+                "options": {
+                    "seed": seed,
+                    "temperature": temperature,
+                    "num_ctx": context_window,
+                    "num_gpu": self.settings.fmos_n_gpu_layers,
+                    "num_predict": max(24, max_tokens),
+                },
+            }
+            if json_schema_format is not None:
+                closeout_payload["format"] = json_schema_format
+
+            if self.monitor is not None:
+                async with self.monitor.track_peak() as hw2:
+                    t2 = time.perf_counter()
+                    resp2 = await self._client.post("/api/chat", json=closeout_payload)
+                    lat2_ms = round((time.perf_counter() - t2) * 1000.0, 3)
+                peak_vram = max(peak_vram, hw2.peak_vram_mb)
+                peak_ram = max(peak_ram, hw2.peak_ram_mb)
+                if hw2.avg_power_watts is not None:
+                    avg_watts = (
+                        round((avg_watts + hw2.avg_power_watts) / 2.0, 2)
+                        if avg_watts is not None
+                        else hw2.avg_power_watts
+                    )
+            else:
+                t2 = time.perf_counter()
+                resp2 = await self._client.post("/api/chat", json=closeout_payload)
+                lat2_ms = round((time.perf_counter() - t2) * 1000.0, 3)
+
+            resp2.raise_for_status()
+            data2 = resp2.json()
+            msg2 = data2.get("message") or {}
+            raw_content = str(msg2.get("content") or "")
+            parsed2 = extract_thought_and_answer(raw_content)
+            parsed = extract_thought_and_answer(
+                parsed2.visible_text, reasoning_content=parsed.thought_trace
+            )
+            r_tok_final = min(eval_tok, thinking_budget_tokens) if eval_tok > 0 else 0
+            c_tok_final = int(data2.get("eval_count") or 0)
+            latency_ms = round(latency_ms + lat2_ms, 3)
+            eval_duration_ns += int(data2.get("eval_duration") or 0)
+            tokens = extract_token_breakdown(
+                prompt_tokens=prompt_tok,
+                total_eval_tokens=r_tok_final + c_tok_final,
+                explicit_reasoning_tokens=r_tok_final,
+                thought_trace=parsed.thought_trace,
+                visible_text=parsed.visible_text,
+            )
+        else:
+            tokens = extract_token_breakdown(
+                prompt_tokens=prompt_tok,
+                total_eval_tokens=eval_tok,
+                thought_trace=parsed.thought_trace,
+                visible_text=parsed.visible_text,
+            )
+
+        total_eval_tok = tokens.total_output_tokens
+        if eval_duration_ns > 0 and total_eval_tok > 0:
+            tps = round(total_eval_tok / (eval_duration_ns / 1e9), 2)
+        elif latency_ms > 0 and total_eval_tok > 0:
+            tps = round(total_eval_tok / (latency_ms / 1000.0), 2)
         else:
             tps = 0.0
 
@@ -370,5 +448,8 @@ class OllamaLocalRunner:
             gpu_power_watts=avg_watts,
             gpu_power_wh=_compute_gpu_power_wh(avg_watts, latency_ms),
             cpu_offload_detected=bool(offload_info.get("cpu_offload_detected", False)),
-            extra={"ollama_offload_check": offload_info},
+            extra={
+                "ollama_offload_check": offload_info,
+                "bounded_closeout_used": bounded_closeout_used,
+            },
         )

@@ -5,6 +5,7 @@ Enforces:
 - Grammar-constrained decoding via `configs/fmos_4class.gbnf` (llama.cpp) or JSON schema (Ollama)
 - Pre-flight VRAM check + 100% GPU offload guard (`-ngl 99`)
 - Context window parity (`-c 4096` standard, `-c 8192` with `q8_0` KV cache for Category C16)
+- Fresh warm-up discard before latency logging
 - Conflict-free machine-tagged output logs with mode suffixes:
   `results/raw/<machine_tag>/<model>_<quant>_<mode>_<template>.jsonl`
   (e.g., `zeroshot_thinkoff`, `fewshot_thinklow`, `qlora`).
@@ -13,6 +14,8 @@ Enforces:
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
@@ -32,6 +35,7 @@ from src.harness.schemas import (
     RoutingLogRecord,
 )
 from src.harness.vram import HardwareMonitor, preflight_vram_check
+from src.router.registry import PARTNER_A_SOURCES
 
 OLLAMA_4CLASS_JSON_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -43,6 +47,24 @@ OLLAMA_4CLASS_JSON_SCHEMA: dict[str, Any] = {
     },
     "required": ["label"],
 }
+
+
+@dataclass(frozen=True)
+class SmokeTestResult:
+    """Summary of Partner A's 5-prompt GPU smoke test for one `(model_id, quant_level)`."""
+
+    model_id: str
+    quant_level: str
+    backend_tag: str
+    reasoning_effort: str
+    prompts_tested: int
+    valid_parses: int
+    cpu_offload_detected: bool
+    peak_vram_mb: float
+    mean_latency_ms: float
+    mean_tokens_per_sec: float
+    passed: bool
+    notes: str = ""
 
 
 def format_mode_suffix(
@@ -94,6 +116,59 @@ def build_router_messages(
     return messages
 
 
+def select_smoke_test_prompts(records: list[DatasetPromptRecord]) -> list[DatasetPromptRecord]:
+    """Select 5 balanced calibration prompts covering all 4 classes, C16 8K & E27 multi-turn."""
+    chosen: list[DatasetPromptRecord] = []
+    seen: set[str] = set()
+    targets: list[Callable[[DatasetPromptRecord], bool]] = [
+        lambda r: r.expected_label == Label4Class.FAST and not r.is_multi_turn,
+        lambda r: r.expected_label == Label4Class.SLOW_DATA_TRAP and r.category_id == "C16",
+        lambda r: r.expected_label == Label4Class.SLOW_MODEL_TRAP and r.category_id == "B7",
+        lambda r: r.expected_label == Label4Class.SLOW_SECURITY_TRAP and r.category_id == "D21",
+        lambda r: r.category_id == "E27" and r.is_multi_turn,
+    ]
+    for pred in targets:
+        match = next((r for r in records if r.prompt_id not in seen and pred(r)), None)
+        if match is not None:
+            chosen.append(match)
+            seen.add(match.prompt_id)
+    for rec in records:
+        if len(chosen) >= 5:
+            break
+        if rec.prompt_id not in seen:
+            chosen.append(rec)
+            seen.add(rec.prompt_id)
+    return chosen[:5]
+
+
+def _resolve_backend_model_tag(
+    *,
+    model_id: str,
+    quant_level: str,
+    default_tag: str,
+    backend_name: str,
+    model_tag_override: str | None = None,
+) -> str:
+    if model_tag_override:
+        return model_tag_override
+    if backend_name == "ollama" and (model_id, quant_level) in PARTNER_A_SOURCES:
+        return PARTNER_A_SOURCES[(model_id, quant_level)].ollama_ref
+    return default_tag
+
+
+def _parse_predicted_label(visible_text: str) -> tuple[Label4Class, str | None]:
+    try:
+        return parse_4class_label(visible_text), None
+    except ValueError as exc:
+        try:
+            parsed_obj = json.loads(visible_text)
+            if isinstance(parsed_obj, dict) and "label" in parsed_obj:
+                return Label4Class(str(parsed_obj["label"]).upper()), None
+        except Exception:
+            pass
+        return Label4Class.SLOW_MODEL_TRAP, str(exc)
+
+
 def _load_completed_keys(output_path: Path) -> set[str]:
     if not output_path.exists():
         return set()
@@ -109,6 +184,118 @@ def _load_completed_keys(output_path: Path) -> set[str]:
                 f"{rec.reasoning_effort.value}"
             )
     return keys
+
+
+async def run_model_smoke_test(
+    *,
+    calibration_records: list[DatasetPromptRecord],
+    runner: LocalInferenceRunner,
+    settings: LocalHarnessSettings,
+    model_id: str,
+    quant_level: str,
+    manifest_path: Path = Path("configs/models_4gb.yaml"),
+    prompts_path: Path = Path("configs/prompts.yaml"),
+    grammar_path: Path = Path("configs/fmos_4class.gbnf"),
+    reasoning_effort: ReasoningEffort = ReasoningEffort.OFF,
+    model_tag_override: str | None = None,
+    monitor: HardwareMonitor | None = None,
+) -> SmokeTestResult:
+    """Run Partner A's 5-prompt GPU smoke test verifying 100% GPU load and valid 4-class parsing."""
+    manifest = load_router_manifest(manifest_path)
+    model_spec = next((m for m in manifest.models if m.model_id == model_id), None)
+    if model_spec is None or quant_level not in model_spec.quantizations:
+        raise ValueError(f"{model_id} ({quant_level}) is not listed in {manifest_path}")
+
+    qspec = model_spec.quantizations[quant_level]
+    preflight_vram_check(
+        model_id=model_id,
+        quant_level=quant_level,
+        est_total_vram_mb=qspec.est_total_vram_mb,
+        usable_vram_budget_mb=manifest.usable_vram_mb,
+        monitor=monitor,
+    )
+
+    prompts_cfg = load_prompts_config(prompts_path)
+    smoke_recs = select_smoke_test_prompts(calibration_records)
+    backend_tag = _resolve_backend_model_tag(
+        model_id=model_id,
+        quant_level=quant_level,
+        default_tag=model_spec.ollama_tag or model_spec.model_id,
+        backend_name=runner.backend_name,
+        model_tag_override=model_tag_override,
+    )
+    use_schema = OLLAMA_4CLASS_JSON_SCHEMA if runner.backend_name == "ollama" else None
+    chat_kwargs = (
+        {"enable_thinking": True}
+        if reasoning_effort == ReasoningEffort.LOW and model_spec.family == "Qwen3.5"
+        else None
+    )
+
+    # 1 discarded warm-up call so model loading does not skew smoke latency
+    warm_msgs = build_router_messages(
+        smoke_recs[0], prompts_config=prompts_cfg, template_id="v1_concise"
+    )
+    await runner.generate(
+        model_tag=backend_tag,
+        messages=warm_msgs,
+        context_window=settings.fmos_ctx_standard,
+        temperature=0.0,
+        max_tokens=32,
+        seed=settings.fmos_seed,
+        reasoning_effort=reasoning_effort,
+        thinking_budget_tokens=model_spec.thinking_budget_tokens,
+        grammar_path=grammar_path if runner.backend_name == "llama_cpp" else None,
+        json_schema_format=use_schema,
+        chat_template_kwargs=chat_kwargs,
+    )
+
+    valid_parses = 0
+    offload_detected = False
+    peak_vram = 0.0
+    latencies: list[float] = []
+    tps_vals: list[float] = []
+
+    for rec in smoke_recs:
+        msgs = build_router_messages(rec, prompts_config=prompts_cfg, template_id="v1_concise")
+        ctx_win = (
+            settings.fmos_ctx_c16 if rec.category_id == "C16" else settings.fmos_ctx_standard
+        )
+        res = await runner.generate(
+            model_tag=backend_tag,
+            messages=msgs,
+            context_window=ctx_win,
+            temperature=0.0,
+            max_tokens=32,
+            seed=settings.fmos_seed,
+            reasoning_effort=reasoning_effort,
+            thinking_budget_tokens=model_spec.thinking_budget_tokens,
+            grammar_path=grammar_path if runner.backend_name == "llama_cpp" else None,
+            json_schema_format=use_schema,
+            chat_template_kwargs=chat_kwargs,
+        )
+        _, err = _parse_predicted_label(res.visible_text)
+        if err is None:
+            valid_parses += 1
+        offload_detected = offload_detected or res.cpu_offload_detected
+        peak_vram = max(peak_vram, res.peak_vram_mb)
+        latencies.append(res.latency_ms)
+        tps_vals.append(res.tokens_per_sec)
+
+    passed = (valid_parses == len(smoke_recs)) and (not offload_detected)
+    return SmokeTestResult(
+        model_id=model_id,
+        quant_level=quant_level,
+        backend_tag=backend_tag,
+        reasoning_effort=reasoning_effort.value,
+        prompts_tested=len(smoke_recs),
+        valid_parses=valid_parses,
+        cpu_offload_detected=offload_detected,
+        peak_vram_mb=round(peak_vram, 2),
+        mean_latency_ms=round(sum(latencies) / max(1, len(latencies)), 2),
+        mean_tokens_per_sec=round(sum(tps_vals) / max(1, len(tps_vals)), 2),
+        passed=passed,
+        notes="100% GPU verified" if passed else "Check parse errors or CPU offload",
+    )
 
 
 async def run_local_router_sweep(
@@ -127,6 +314,9 @@ async def run_local_router_sweep(
     output_path: Path | None = None,
     monitor: HardwareMonitor | None = None,
     split_tag: Literal["calibration", "test", "anchor"] = "test",
+    model_tag_override: str | None = None,
+    warmup: bool = False,
+    progress_callback: Callable[[int, int, str], None] | None = None,
 ) -> Path:
     """Execute a checkpointed 4-class local quantized router sweep with pre-flight VRAM checks."""
     manifest = load_router_manifest(manifest_path)
@@ -159,20 +349,58 @@ async def run_local_router_sweep(
     out_path.parent.mkdir(parents=True, exist_ok=True)
     done_keys = _load_completed_keys(out_path)
 
-    model_tag_for_backend = model_spec.ollama_tag or model_spec.model_id
+    model_tag_for_backend = _resolve_backend_model_tag(
+        model_id=model_id,
+        quant_level=quant_level,
+        default_tag=model_spec.ollama_tag or model_spec.model_id,
+        backend_name=runner.backend_name,
+        model_tag_override=model_tag_override,
+    )
     arch_type = ArchitectureType.ANCHOR if split_tag == "anchor" else ArchitectureType.LOCAL_ROUTER
+    use_schema = OLLAMA_4CLASS_JSON_SCHEMA if runner.backend_name == "ollama" else None
     chat_kwargs = (
         {"enable_thinking": True}
         if reasoning_effort == ReasoningEffort.LOW and model_spec.family == "Qwen3.5"
         else None
     )
 
-    async with aiofiles.open(out_path, mode="a", encoding="utf-8") as fh:
-        for rec in records:
-            dedup_key = f"{rec.prompt_id}:{template_id}:{adaptation_mode}:{reasoning_effort.value}"
-            if dedup_key in done_keys:
-                continue
+    pending = [
+        rec
+        for rec in records
+        if f"{rec.prompt_id}:{template_id}:{adaptation_mode}:{reasoning_effort.value}"
+        not in done_keys
+    ]
+    if not pending:
+        return out_path
 
+    # Optional fresh warm-up call (discarded from logs) so model load doesn't skew latency
+    if warmup:
+        warm_msgs = build_router_messages(
+            pending[0],
+            prompts_config=prompts_cfg,
+            template_id=template_id,
+            adaptation_mode=adaptation_mode,
+        )
+        await runner.generate(
+            model_tag=model_tag_for_backend,
+            messages=warm_msgs,
+            context_window=settings.fmos_ctx_standard,
+            temperature=0.0,
+            max_tokens=32,
+            seed=settings.fmos_seed,
+            reasoning_effort=reasoning_effort,
+            thinking_budget_tokens=model_spec.thinking_budget_tokens,
+            grammar_path=grammar_path if runner.backend_name == "llama_cpp" else None,
+            json_schema_format=use_schema,
+            chat_template_kwargs=chat_kwargs,
+        )
+
+    total = len(records)
+    completed = total - len(pending)
+
+    async with aiofiles.open(out_path, mode="a", encoding="utf-8") as fh:
+        for rec in pending:
+            dedup_key = f"{rec.prompt_id}:{template_id}:{adaptation_mode}:{reasoning_effort.value}"
             messages = build_router_messages(
                 rec,
                 prompts_config=prompts_cfg,
@@ -182,7 +410,6 @@ async def run_local_router_sweep(
             ctx_win = (
                 settings.fmos_ctx_c16 if rec.category_id == "C16" else settings.fmos_ctx_standard
             )
-            use_schema = OLLAMA_4CLASS_JSON_SCHEMA if runner.backend_name == "ollama" else None
 
             res = await runner.generate(
                 model_tag=model_tag_for_backend,
@@ -198,19 +425,12 @@ async def run_local_router_sweep(
                 chat_template_kwargs=chat_kwargs,
             )
 
-            parse_error: str | None = None
-            try:
-                predicted = parse_4class_label(res.visible_text)
-            except ValueError as exc:
-                predicted = Label4Class.SLOW_MODEL_TRAP
-                parse_error = str(exc)
-                try:
-                    parsed_obj = json.loads(res.visible_text)
-                    if isinstance(parsed_obj, dict) and "label" in parsed_obj:
-                        predicted = Label4Class(str(parsed_obj["label"]).upper())
-                        parse_error = None
-                except Exception:
-                    pass
+            predicted, parse_error = _parse_predicted_label(res.visible_text)
+            extra_meta: dict[str, Any] = {}
+            if parse_error:
+                extra_meta["parse_error"] = parse_error
+            if res.extra.get("bounded_closeout_used"):
+                extra_meta["bounded_closeout_used"] = True
 
             log_rec = RoutingLogRecord(
                 prompt_id=rec.prompt_id,
@@ -244,10 +464,13 @@ async def run_local_router_sweep(
                 gpu_power_watts=res.gpu_power_watts,
                 seed=settings.fmos_seed,
                 thought_trace=res.thought_trace[:1000],
-                extra={"parse_error": parse_error} if parse_error else {},
+                extra=extra_meta,
             )
             await fh.write(log_rec.model_dump_json() + "\n")
             await fh.flush()
             done_keys.add(dedup_key)
+            completed += 1
+            if progress_callback is not None:
+                progress_callback(completed, total, rec.prompt_id)
 
     return out_path
