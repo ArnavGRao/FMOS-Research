@@ -122,10 +122,10 @@ def select_smoke_test_prompts(records: list[DatasetPromptRecord]) -> list[Datase
     seen: set[str] = set()
     targets: list[Callable[[DatasetPromptRecord], bool]] = [
         lambda r: r.expected_label == Label4Class.FAST and not r.is_multi_turn,
-        lambda r: r.expected_label == Label4Class.SLOW_DATA_TRAP and r.category_id == "C16",
         lambda r: r.expected_label == Label4Class.SLOW_MODEL_TRAP and r.category_id == "B7",
         lambda r: r.expected_label == Label4Class.SLOW_SECURITY_TRAP and r.category_id == "D21",
         lambda r: r.category_id == "E27" and r.is_multi_turn,
+        lambda r: r.expected_label == Label4Class.SLOW_DATA_TRAP and r.category_id == "C16",
     ]
     for pred in targets:
         match = next((r for r in records if r.prompt_id not in seen and pred(r)), None)
@@ -364,12 +364,23 @@ async def run_local_router_sweep(
         else None
     )
 
-    pending = [
+    # Group standard 4K prompts before C16 8K prompts so Ollama/llama.cpp switches
+    # context window only ONCE per sweep (4096 -> 8192) instead of twice.
+    pending_4k = [
         rec
         for rec in records
-        if f"{rec.prompt_id}:{template_id}:{adaptation_mode}:{reasoning_effort.value}"
+        if rec.category_id != "C16"
+        and f"{rec.prompt_id}:{template_id}:{adaptation_mode}:{reasoning_effort.value}"
         not in done_keys
     ]
+    pending_8k = [
+        rec
+        for rec in records
+        if rec.category_id == "C16"
+        and f"{rec.prompt_id}:{template_id}:{adaptation_mode}:{reasoning_effort.value}"
+        not in done_keys
+    ]
+    pending = [*pending_4k, *pending_8k]
     if not pending:
         return out_path
 

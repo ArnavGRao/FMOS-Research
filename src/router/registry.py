@@ -8,9 +8,13 @@ Partner A matrix (FP16 down to Q2_K, all weight files strictly < 2.7 GB).
 from __future__ import annotations
 
 import contextlib
+import json
+import os
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 
@@ -197,21 +201,118 @@ def list_installed_ollama_models(ollama_host: str) -> set[str]:
     return {str(m.get("name") or m.get("model") or "").strip().lower() for m in models}
 
 
-def ollama_pull_model(ollama_ref: str, *, ollama_host: str) -> None:
-    """Pull a model into Ollama if not already present."""
+def _manifest_path_for_ref(ollama_ref: str) -> Path | None:
+    """Resolve `~/.ollama/models/manifests/...` path for an `hf.co/<org>/<repo>:<tag>` ref."""
+    if ":" not in ollama_ref:
+        return None
+    repo_part, tag_part = ollama_ref.rsplit(":", 1)
+    base = Path.home() / ".ollama" / "models" / "manifests"
+    cand = base / repo_part / tag_part
+    if cand.exists():
+        return cand
+    # Ollama stores some tags case-insensitively on disk
+    parent = base / repo_part
+    if parent.exists():
+        for child in parent.iterdir():
+            if child.name.lower() == tag_part.lower() and child.is_file():
+                return child
+    return None
+
+
+def ensure_text_only_ollama_model(
+    source: ModelQuantSource,
+    *,
+    ollama_host: str,
+    remove_bloated_original: bool = True,
+) -> str:
+    """Strip any auto-pulled `mmproj` vision projector layer so Ollama runs strictly text-only.
+
+    Phase 0 Step 3 requires `text_only_no_mmproj=true`. When Hugging Face GGUF repos (e.g.
+    `unsloth/Qwen3.5-*`) include an `mmproj` file, Ollama pulls it as a `projector` layer
+    consuming up to ~640 MiB extra VRAM. Creating a local `fmos-textonly-*` tag referencing ONLY
+    the model GGUF blob drops the projector cleanly with zero extra download or disk duplication.
+    """
+    textonly_tag = f"fmos-textonly-{source.model_id}:{source.quant_level.lower()}"
     installed = list_installed_ollama_models(ollama_host)
-    if ollama_ref.lower() in installed:
-        return
+    if textonly_tag.lower() in installed:
+        return textonly_tag
+
+    mpath = _manifest_path_for_ref(source.ollama_ref)
+    if mpath is None:
+        return source.ollama_ref
+
+    manifest = json.loads(mpath.read_text(encoding="utf-8"))
+    layers = manifest.get("layers") or []
+    has_projector = any("projector" in str(layer.get("mediaType", "")).lower() for layer in layers)
+    if not has_projector:
+        return source.ollama_ref
+
+    model_layer = next(
+        (layer for layer in layers if str(layer.get("mediaType", "")).endswith(".model")),
+        None,
+    )
+    if model_layer is None:
+        return source.ollama_ref
+
+    digest = str(model_layer["digest"]).replace(":", "-")
+    blob_path = Path.home() / ".ollama" / "models" / "blobs" / digest
+    if not blob_path.exists():
+        return source.ollama_ref
+
     binary = shutil.which("ollama")
     if not binary:
-        raise RuntimeError("`ollama` binary not found in PATH.")
-    env = {"OLLAMA_HOST": ollama_host}
-    import os
+        return source.ollama_ref
 
-    full_env = {**os.environ, **env}
-    proc = subprocess.run([binary, "pull", ollama_ref], env=full_env, check=False)
-    if proc.returncode != 0:
-        raise RuntimeError(f"`ollama pull {ollama_ref}` exited with code {proc.returncode}")
+    full_env = {**os.environ, "OLLAMA_HOST": ollama_host}
+    with tempfile.NamedTemporaryFile(
+        "w", suffix=".Modelfile", delete=False, encoding="utf-8"
+    ) as tf:
+        tf.write(f"FROM {blob_path}\n")
+        mf_path = Path(tf.name)
+    try:
+        proc = subprocess.run(
+            [binary, "create", textonly_tag, "-f", str(mf_path)],
+            env=full_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"Failed creating text-only Ollama tag {textonly_tag}: {proc.stderr.strip()}"
+            )
+    finally:
+        mf_path.unlink(missing_ok=True)
+
+    if remove_bloated_original:
+        ollama_remove_model(source.ollama_ref, ollama_host=ollama_host)
+    return textonly_tag
+
+
+def ollama_pull_model(
+    ollama_ref: str,
+    *,
+    ollama_host: str,
+    source: ModelQuantSource | None = None,
+) -> str:
+    """Pull a model into Ollama if missing and strip any `mmproj` vision projector layer."""
+    installed = list_installed_ollama_models(ollama_host)
+    if source is not None:
+        textonly_tag = f"fmos-textonly-{source.model_id}:{source.quant_level.lower()}"
+        if textonly_tag.lower() in installed:
+            return textonly_tag
+    if ollama_ref.lower() not in installed:
+        binary = shutil.which("ollama")
+        if not binary:
+            raise RuntimeError("`ollama` binary not found in PATH.")
+        full_env = {**os.environ, "OLLAMA_HOST": ollama_host}
+        proc = subprocess.run([binary, "pull", ollama_ref], env=full_env, check=False)
+        if proc.returncode != 0:
+            raise RuntimeError(f"`ollama pull {ollama_ref}` exited with code {proc.returncode}")
+
+    if source is not None:
+        return ensure_text_only_ollama_model(source, ollama_host=ollama_host)
+    return ollama_ref
 
 
 def ollama_remove_model(ollama_ref: str, *, ollama_host: str) -> None:
@@ -219,8 +320,6 @@ def ollama_remove_model(ollama_ref: str, *, ollama_host: str) -> None:
     binary = shutil.which("ollama")
     if not binary:
         return
-    import os
-
     full_env = {**os.environ, "OLLAMA_HOST": ollama_host}
     subprocess.run([binary, "rm", ollama_ref], env=full_env, check=False)
 

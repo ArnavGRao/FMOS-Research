@@ -20,6 +20,7 @@ from src.harness.schemas import ReasoningEffort
 from src.harness.validator import validate_routing_jsonl
 from src.harness.vram import HardwareMonitor
 from src.router.registry import (
+    ensure_text_only_ollama_model,
     ollama_pull_model,
     ollama_remove_model,
     ollama_unload_model,
@@ -131,11 +132,20 @@ def smoke_test(
                     if quant_filter and qname not in quant_filter:
                         continue
                     src = resolve_ollama_source(model.model_id, qname)
-                    if pull and settings.fmos_local_backend == "ollama":
-                        console.print(
-                            f"[cyan]Pulling[/cyan] {src.ollama_ref} ({src.actual_weight_gb:.2f} GB)"
-                        )
-                        ollama_pull_model(src.ollama_ref, ollama_host=settings.ollama_host)
+                    active_tag: str | None = None
+                    if settings.fmos_local_backend == "ollama":
+                        if pull:
+                            console.print(
+                                f"[cyan]Pulling[/cyan] {src.ollama_ref} "
+                                f"({src.actual_weight_gb:.2f} GB)"
+                            )
+                            active_tag = ollama_pull_model(
+                                src.ollama_ref, ollama_host=settings.ollama_host, source=src
+                            )
+                        else:
+                            active_tag = ensure_text_only_ollama_model(
+                                src, ollama_host=settings.ollama_host
+                            )
 
                     efforts = [
                         ReasoningEffort(e) for e in model.reasoning_modes if e in {"off", "low"}
@@ -149,9 +159,7 @@ def smoke_test(
                             quant_level=qname,
                             manifest_path=manifest_path,
                             reasoning_effort=effort,
-                            model_tag_override=src.ollama_ref
-                            if settings.fmos_local_backend == "ollama"
-                            else None,
+                            model_tag_override=active_tag,
                             monitor=mon,
                         )
                         key = f"{res.model_id}:{res.quant_level}:{res.reasoning_effort}"
@@ -169,10 +177,10 @@ def smoke_test(
                             json.dumps(list(existing.values()), indent=2) + "\n", encoding="utf-8"
                         )
 
-                    if settings.fmos_local_backend == "ollama":
-                        ollama_unload_model(src.ollama_ref, ollama_host=settings.ollama_host)
+                    if settings.fmos_local_backend == "ollama" and active_tag:
+                        ollama_unload_model(active_tag, ollama_host=settings.ollama_host)
                         if cleanup:
-                            ollama_remove_model(src.ollama_ref, ollama_host=settings.ollama_host)
+                            ollama_remove_model(active_tag, ollama_host=settings.ollama_host)
         finally:
             await runner.aclose()
             mon.shutdown()
@@ -272,12 +280,20 @@ def calibrate(
                         )
                         continue
 
-                    if pull and settings.fmos_local_backend == "ollama":
-                        console.print(
-                            f"[bold cyan]Pulling[/bold cyan] {src.ollama_ref} "
-                            f"({src.actual_weight_gb:.2f} GB)..."
-                        )
-                        ollama_pull_model(src.ollama_ref, ollama_host=settings.ollama_host)
+                    active_tag: str | None = None
+                    if settings.fmos_local_backend == "ollama":
+                        if pull:
+                            console.print(
+                                f"[bold cyan]Pulling[/bold cyan] {src.ollama_ref} "
+                                f"({src.actual_weight_gb:.2f} GB)..."
+                            )
+                            active_tag = ollama_pull_model(
+                                src.ollama_ref, ollama_host=settings.ollama_host, source=src
+                            )
+                        else:
+                            active_tag = ensure_text_only_ollama_model(
+                                src, ollama_host=settings.ollama_host
+                            )
 
                     # Mandatory 5-prompt GPU smoke check before sweeping this quant
                     smoke = await run_model_smoke_test(
@@ -288,9 +304,7 @@ def calibrate(
                         quant_level=qname,
                         manifest_path=manifest_path,
                         reasoning_effort=pending_jobs[0][0],
-                        model_tag_override=src.ollama_ref
-                        if settings.fmos_local_backend == "ollama"
-                        else None,
+                        model_tag_override=active_tag,
                         monitor=mon,
                     )
                     if not smoke.passed:
@@ -300,7 +314,7 @@ def calibrate(
                         )
                         raise typer.Exit(code=1)
                     console.print(
-                        f"[green]Smoke PASS[/green] {model.model_id} {qname} | "
+                        f"[green]Smoke PASS[/green] {model.model_id} {qname} ({active_tag}) | "
                         f"vram={smoke.peak_vram_mb:.0f}MiB | {smoke.mean_latency_ms:.1f}ms | "
                         f"{smoke.mean_tokens_per_sec:.1f} tok/s"
                     )
@@ -329,9 +343,7 @@ def calibrate(
                             output_path=out_file,
                             monitor=mon,
                             split_tag="calibration",
-                            model_tag_override=src.ollama_ref
-                            if settings.fmos_local_backend == "ollama"
-                            else None,
+                            model_tag_override=active_tag,
                             warmup=(idx == 1),
                             progress_callback=_cb,
                         )
@@ -346,10 +358,10 @@ def calibrate(
                             f"    [green]Validated[/green] {out_file.name} ({cnt} rows, 0 errors)"
                         )
 
-                    if settings.fmos_local_backend == "ollama":
-                        ollama_unload_model(src.ollama_ref, ollama_host=settings.ollama_host)
+                    if settings.fmos_local_backend == "ollama" and active_tag:
+                        ollama_unload_model(active_tag, ollama_host=settings.ollama_host)
                         if cleanup and not model.is_cross_gpu_anchor:
-                            ollama_remove_model(src.ollama_ref, ollama_host=settings.ollama_host)
+                            ollama_remove_model(active_tag, ollama_host=settings.ollama_host)
         finally:
             await runner.aclose()
             mon.shutdown()
