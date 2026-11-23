@@ -182,6 +182,43 @@ class HardwareMonitor:
                 return None
         return None
 
+    def sample_temp_c(self) -> float | None:
+        """Read current GPU core temperature in Celsius via NVML or nvidia-smi."""
+        if self._backend == "pynvml" and self._nvml_handle is not None and pynvml is not None:
+            try:
+                temp = pynvml.nvmlDeviceGetTemperature(
+                    self._nvml_handle, pynvml.NVML_TEMPERATURE_GPU
+                )
+                return float(temp)
+            except Exception:
+                return None
+        if self._nvidia_smi_path:
+            try:
+                proc = subprocess.run(
+                    [
+                        self._nvidia_smi_path,
+                        f"--id={self.gpu_index}",
+                        "--query-gpu=temperature.gpu",
+                        "--format=csv,noheader,nounits",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=1.5,
+                    check=False,
+                )
+                if proc.returncode == 0 and proc.stdout.strip():
+                    return float(proc.stdout.strip().splitlines()[0].strip())
+            except Exception:
+                return None
+        return None
+
+    def is_gpu_healthy(self) -> bool:
+        """Verify the CUDA GPU is still reachable (catches GSP/PCIe disconnect fail-fast)."""
+        if self._backend == "unavailable":
+            return True
+        _, _, total_mb = self.sample_vram_info()
+        return total_mb > 0.0
+
     def sample_ram_mb(self) -> float:
         try:
             rss = self._process.memory_info().rss

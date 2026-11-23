@@ -205,6 +205,24 @@ def calibrate(
     cleanup: Annotated[
         bool, typer.Option(help="Remove pulled model after finishing its sweeps to save disk.")
     ] = True,
+    cooldown_ms: Annotated[
+        int, typer.Option(help="Duty-cycle breather (ms) between prompts (outside timed eval).")
+    ] = 150,
+    batch_rest_every: Annotated[
+        int, typer.Option(help="Pause for batch_rest_s every N prompts to keep laptop GPU cool.")
+    ] = 40,
+    batch_rest_s: Annotated[
+        float, typer.Option(help="Cooldown pause (seconds) every batch_rest_every prompts.")
+    ] = 6.0,
+    sweep_cooldown_s: Annotated[
+        float, typer.Option(help="Cooldown pause (seconds) between completed 405-prompt sweeps.")
+    ] = 15.0,
+    max_gpu_temp_c: Annotated[
+        float, typer.Option(help="Pause automatically if GPU core temp reaches this Celsius cap.")
+    ] = 75.0,
+    resume_gpu_temp_c: Annotated[
+        float, typer.Option(help="Resume once GPU core temp cools below this Celsius threshold.")
+    ] = 68.0,
     manifest_path: Annotated[Path, typer.Option()] = Path("configs/models_4gb.yaml"),
     prompts_path: Annotated[Path, typer.Option()] = Path("configs/prompts.yaml"),
     calibration_path: Annotated[Path, typer.Option()] = Path("data/calibration_405.jsonl"),
@@ -327,7 +345,12 @@ def calibrate(
 
                         def _cb(done: int, total: int, _pid: str) -> None:
                             if done % 100 == 0 or done == total:
-                                console.print(f"    progress: {done}/{total}")
+                                temp_c = mon.sample_temp_c()
+                                t_tag = f" | GPU {temp_c:.0f}C" if temp_c is not None else ""
+                                console.print(f"    progress: {done}/{total}{t_tag}")
+
+                        def _status(msg: str) -> None:
+                            console.print(f"    [yellow]{msg}[/yellow]")
 
                         await run_local_router_sweep(
                             records=cal_records,
@@ -345,7 +368,13 @@ def calibrate(
                             split_tag="calibration",
                             model_tag_override=active_tag,
                             warmup=(idx == 1),
+                            cooldown_ms=cooldown_ms,
+                            batch_rest_every=batch_rest_every,
+                            batch_rest_s=batch_rest_s,
+                            max_gpu_temp_c=max_gpu_temp_c,
+                            resume_gpu_temp_c=resume_gpu_temp_c,
                             progress_callback=_cb,
+                            status_callback=_status,
                         )
                         cnt, errs = validate_routing_jsonl(out_file)
                         if errs or cnt != len(cal_records):
@@ -357,11 +386,19 @@ def calibrate(
                         console.print(
                             f"    [green]Validated[/green] {out_file.name} ({cnt} rows, 0 errors)"
                         )
+                        if sweep_cooldown_s > 0:
+                            console.print(
+                                f"    [dim]Inter-sweep GPU cooldown ({sweep_cooldown_s:.0f}s)..."
+                                "[/dim]"
+                            )
+                            await asyncio.sleep(sweep_cooldown_s)
 
                     if settings.fmos_local_backend == "ollama" and active_tag:
                         ollama_unload_model(active_tag, ollama_host=settings.ollama_host)
                         if cleanup and not model.is_cross_gpu_anchor:
                             ollama_remove_model(active_tag, ollama_host=settings.ollama_host)
+                        if sweep_cooldown_s > 0:
+                            await asyncio.sleep(sweep_cooldown_s)
         finally:
             await runner.aclose()
             mon.shutdown()
