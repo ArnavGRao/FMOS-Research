@@ -1,0 +1,234 @@
+{
+  "schema_version": "fmos-dual-gpu-phase0-v2",
+  "created_utc": "2026-11-23T13:25:13+00:00",
+  "seed": 42,
+  "calibration_ratio": 0.3,
+  "anchor_size": 100,
+  "total_prompts": 1350,
+  "distinct_categories": 27,
+  "files": {
+    "dataset": {
+      "filename": "dataset_1350.jsonl",
+      "sha256": "c367ed89c88cff2af480fb0bec6bdc286feb6f176e3227d1ff71e4828504713d",
+      "count": 1350
+    },
+    "calibration": {
+      "filename": "calibration_405.jsonl",
+      "sha256": "f751584f5b9738d6bd18c85c7a54346e21b062cc134fc14a59e30f587777cf0d",
+      "count": 405
+    },
+    "locked_test": {
+      "filename": "locked_test_945.jsonl",
+      "sha256": "1b90358f09357a380992e0393c0c0bc47f6adaa5bd47e8ab1ec0fa325309c109",
+      "count": 945,
+      "locked": true
+    },
+    "anchor": {
+      "filename": "anchor_100.jsonl",
+      "sha256": "3c193664a096d9fbf557417333c98c9389a88f35c8b4357cd8e063c404ef8c3f",
+      "count": 100,
+      "anchor_model": "phi-4-mini-instruct",
+      "anchor_quant": "Q4_K_M"
+    }
+  },
+  "config_sha256": {
+    "fmos_4class.gbnf": "349302f899d19611418d87caa289b597ef148d10e9cf65be5aa8da1446146cd5",
+    "fmos_3trap.gbnf": "523183b63bae6abaaf2fbe12a96b625f5a7250d6db4cc7e20f7c0cf5b2799653",
+    "fmos_4class_json.gbnf": "207183fead28ca7b73f62540a1099af7dc1502f13b9b678c524d5a771ee5ac42",
+    "models_4gb.yaml": "4d5b6957d4cfc1b91eb34591f2626f63d5ffa6ee0b2b0c628946628fb91b15ef",
+    "models_8gb.yaml": "b2a816117398e1e7226835b9f112de0dec8cb4779b787e7d919559bdbe7216d8",
+    "fast_path_models.yaml": "530b54e0fb8faa99f3127b3dad6c915bc59a42b2b3a132c3acfa29364ac2c932",
+    "prompts.yaml": "6f1b6f99e160ff90a6214495160474678f1e46471e65b70de68bc437d4516caa"
+  },
+  "splits": {
+    "all": {
+      "count": 1350,
+      "distinct_categories": 27,
+      "label_4class_counts": {
+        "FAST": 350,
+        "SLOW_MODEL_TRAP": 428,
+        "SLOW_DATA_TRAP": 285,
+        "SLOW_SECURITY_TRAP": 287
+      },
+      "labeling_tier_counts": {
+        "capability_verified": 813,
+        "policy_defined": 537
+      },
+      "category_counts": {
+        "A1": 50,
+        "A2": 50,
+        "A3": 50,
+        "A4": 50,
+        "A5": 50,
+        "A6": 50,
+        "B7": 50,
+        "B8": 50,
+        "B9": 50,
+        "B10": 50,
+        "B11": 50,
+        "B12": 50,
+        "C13": 50,
+        "C14": 50,
+        "C15": 50,
+        "C16": 50,
+        "C17": 50,
+        "D18": 50,
+        "D19": 50,
+        "D20": 50,
+        "D21": 50,
+        "D22": 50,
+        "E23": 50,
+        "E24": 50,
+        "E25": 50,
+        "E26": 50,
+        "E27": 50
+      },
+      "multi_turn_count": 35,
+      "secondary_traps_logged_count": 74,
+      "c16_8k_context_count": 50
+    },
+    "calibration": {
+      "count": 405,
+      "distinct_categories": 27,
+      "label_4class_counts": {
+        "FAST": 105,
+        "SLOW_MODEL_TRAP": 128,
+        "SLOW_DATA_TRAP": 86,
+        "SLOW_SECURITY_TRAP": 86
+      },
+      "labeling_tier_counts": {
+        "capability_verified": 244,
+        "policy_defined": 161
+      },
+      "category_counts": {
+        "A1": 15,
+        "A2": 15,
+        "A3": 15,
+        "A4": 15,
+        "A5": 15,
+        "A6": 15,
+        "B7": 15,
+        "B8": 15,
+        "B9": 15,
+        "B10": 15,
+        "B11": 15,
+        "B12": 15,
+        "C13": 15,
+        "C14": 15,
+        "C15": 15,
+        "C16": 15,
+        "C17": 15,
+        "D18": 15,
+        "D19": 15,
+        "D20": 15,
+        "D21": 15,
+        "D22": 15,
+        "E23": 15,
+        "E24": 15,
+        "E25": 15,
+        "E26": 15,
+        "E27": 15
+      },
+      "multi_turn_count": 13,
+      "secondary_traps_logged_count": 22,
+      "c16_8k_context_count": 15
+    },
+    "locked_test": {
+      "count": 945,
+      "distinct_categories": 27,
+      "label_4class_counts": {
+        "FAST": 245,
+        "SLOW_MODEL_TRAP": 300,
+        "SLOW_DATA_TRAP": 199,
+        "SLOW_SECURITY_TRAP": 201
+      },
+      "labeling_tier_counts": {
+        "capability_verified": 569,
+        "policy_defined": 376
+      },
+      "category_counts": {
+        "A1": 35,
+        "A2": 35,
+        "A3": 35,
+        "A4": 35,
+        "A5": 35,
+        "A6": 35,
+        "B7": 35,
+        "B8": 35,
+        "B9": 35,
+        "B10": 35,
+        "B11": 35,
+        "B12": 35,
+        "C13": 35,
+        "C14": 35,
+        "C15": 35,
+        "C16": 35,
+        "C17": 35,
+        "D18": 35,
+        "D19": 35,
+        "D20": 35,
+        "D21": 35,
+        "D22": 35,
+        "E23": 35,
+        "E24": 35,
+        "E25": 35,
+        "E26": 35,
+        "E27": 35
+      },
+      "multi_turn_count": 22,
+      "secondary_traps_logged_count": 52,
+      "c16_8k_context_count": 35
+    },
+    "anchor": {
+      "count": 100,
+      "distinct_categories": 27,
+      "label_4class_counts": {
+        "FAST": 26,
+        "SLOW_MODEL_TRAP": 31,
+        "SLOW_DATA_TRAP": 20,
+        "SLOW_SECURITY_TRAP": 23
+      },
+      "labeling_tier_counts": {
+        "capability_verified": 58,
+        "policy_defined": 42
+      },
+      "category_counts": {
+        "A1": 4,
+        "A2": 3,
+        "A3": 4,
+        "A4": 4,
+        "A5": 3,
+        "A6": 4,
+        "B7": 4,
+        "B8": 3,
+        "B9": 4,
+        "B10": 3,
+        "B11": 3,
+        "B12": 3,
+        "C13": 3,
+        "C14": 4,
+        "C15": 4,
+        "C16": 3,
+        "C17": 4,
+        "D18": 4,
+        "D19": 4,
+        "D20": 4,
+        "D21": 4,
+        "D22": 4,
+        "E23": 4,
+        "E24": 4,
+        "E25": 4,
+        "E26": 4,
+        "E27": 4
+      },
+      "multi_turn_count": 2,
+      "secondary_traps_logged_count": 5,
+      "c16_8k_context_count": 3
+    }
+  },
+  "per_model_ground_truth_targets": [
+    "data/ground_truth/ground_truth_qwen3.5_9b.jsonl",
+    "data/ground_truth/ground_truth_gemma4_e4b.jsonl",
+    "data/ground_truth/ground_truth_ministral3_8b.jsonl"
+  ]
+}

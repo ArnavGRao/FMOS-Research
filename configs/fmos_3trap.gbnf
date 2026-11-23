@@ -1,0 +1,4 @@
+# FMOS Post-Disagreement 3-Trap Classifier GBNF Grammar (Architecture 1 Cascade)
+# Enforces strict decoding into one of the three canonical FMOS slow-path trap destinations.
+# Source: FMOS Dual-GPU Team Plan (Revised), Section 2.1 (Page 4) & Phase 0 Step 2 (Page 17).
+root ::= "SLOW_DATA_TRAP" | "SLOW_MODEL_TRAP" | "SLOW_SECURITY_TRAP"

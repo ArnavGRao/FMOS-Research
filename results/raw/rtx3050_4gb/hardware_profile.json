@@ -1,0 +1,39 @@
+{
+  "machine_tag": "rtx3050_4gb",
+  "partner": "Partner A",
+  "hostname": "aurora",
+  "os_platform": "Linux 7.2.11-300.fc45.x86_64 (x86_64)",
+  "python_version": "3.13.18",
+  "cpu_model": "x86_64",
+  "cpu_cores_logical": 12,
+  "system_ram_gb": 15.27,
+  "gpu_name": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "gpu_driver_version": "620.70.06",
+  "gpu_total_vram_mb": 4096.0,
+  "gpu_free_vram_mb": 3688.81,
+  "gpu_usable_budget_mb": 3277,
+  "vram_monitor_backend": "pynvml",
+  "llama_cpp_release_tag": "b5369",
+  "llama_cpp_version": null,
+  "ollama_version": "client version is 0.40.17",
+  "text_only_no_mmproj": true,
+  "seed": 42,
+  "tier2_verification_seeds": [
+    101,
+    102,
+    103,
+    104,
+    105
+  ],
+  "cascade_replay_seeds": [
+    201,
+    202,
+    203,
+    204,
+    205
+  ],
+  "ctx_standard": 4096,
+  "ctx_c16": 8192,
+  "kv_cache_quant": "q8_0",
+  "captured_utc": "2026-11-23T13:25:13+00:00"
+}

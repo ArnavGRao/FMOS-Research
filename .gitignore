@@ -1,0 +1,23 @@
+# Secrets & local environment
+.env
+.env.local
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Large model weights & runtime caches (never commit weights)
+models/
+*.gguf
+*.bin
+*.safetensors
+
+# Transient local logs & legacy cloud-API scratch artifacts
+logs/
+data/stage2/

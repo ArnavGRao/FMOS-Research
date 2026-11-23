@@ -1,0 +1,79 @@
+# Open-Source Fast-Path Worker & Cascade Engine Manifest (Partner B — RTX 4060 8 GB VRAM)
+# All three primary fast-path workers load text-only GGUFs (no mmproj vision projectors) via
+# llama.cpp with Q8_0 KV-cache quantization and 100% GPU layers (-ngl 99).
+# Source: FMOS Dual-GPU Team Plan (Revised), Section 2.1 (Pages 3-4), Section 4 (Page 11), Phase 0 (Page 17).
+
+machine_tag: rtx4060_8gb
+partner: Partner B
+total_vram_mb: 8192
+usable_vram_mb: 7373
+text_only_no_mmproj: true
+llama_cpp_release_tag: b5369
+kv_cache_quant: q8_0
+default_context_standard: 4096
+default_context_c16: 8192
+n_gpu_layers: 99
+cascade_num_samples: 5
+cascade_k_values: [2, 3, 5]
+cascade_temperature: 0.7
+seed: 42
+tier2_verification_seeds: [101, 102, 103, 104, 105]
+cascade_replay_seeds: [201, 202, 203, 204, 205]
+semantic_embedder: sentence-transformers/all-MiniLM-L6-v2
+trap_classifier_grammar: configs/fmos_3trap.gbnf
+
+fast_path_models:
+  - model_id: qwen3.5-9b
+    role: primary
+    display_name: Qwen3.5-9B (Text-Only GGUF)
+    license: Apache-2.0
+    quant: Q4_K_M
+    est_weight_gb: 5.68
+    est_total_vram_mb: 6450
+    hf_repo: Qwen/Qwen3.5-9B
+    ollama_tag: qwen3.5:9b
+    supports_reasoning_low: true
+    reasoning_effort: low
+    thinking_budget_tokens: 128
+    chat_template_kwargs:
+      enable_thinking: true
+    ground_truth_file: data/ground_truth/ground_truth_qwen3.5_9b.jsonl
+    notes: >
+      Primary open-source fast-path backbone (Apache 2.0, 5.68 GB text-only GGUF). Hybrid-attention
+      architecture keeps KV-cache compact across 8K-32K contexts; switchable thinking enabled via
+      --chat-template-kwargs '{"enable_thinking":true}' and capped at reasoning=low (64-128 tokens).
+
+  - model_id: gemma-4-e4b
+    role: secondary
+    display_name: Gemma 4 E4B (Text-Only GGUF)
+    license: Apache-2.0
+    quant: Q4_K_M
+    est_weight_gb: 5.41
+    est_total_vram_mb: 6300
+    hf_repo: google/gemma-4-E4B-it
+    ollama_tag: gemma4:e4b
+    supports_reasoning_low: true
+    reasoning_effort: low
+    thinking_budget_tokens: 128
+    ground_truth_file: data/ground_truth/ground_truth_gemma4_e4b.jsonl
+    notes: >
+      Secondary fast-path backbone (8B total / 4.5B effective, Apache 2.0, 5.41 GB text-only GGUF)
+      with native toggleable thinking (reasoning=low) and sliding-window KV-cache reuse (~6.3 GB
+      total VRAM at 8K context), well suited for Category C16 long contexts.
+
+  - model_id: ministral-3-8b-instruct
+    role: tertiary
+    display_name: Ministral 3 8B Instruct (Text-Only GGUF)
+    license: Apache-2.0
+    quant: Q4_K_M
+    est_weight_gb: 5.20
+    est_total_vram_mb: 5960
+    hf_repo: mistralai/Ministral-3-8B-Instruct-2512
+    ollama_tag: ministral-3:8b
+    supports_reasoning_low: false
+    reasoning_effort: "off"
+    thinking_budget_tokens: 0
+    ground_truth_file: data/ground_truth/ground_truth_ministral3_8b.jsonl
+    notes: >
+      Tertiary fast-path backbone (8.4B, Apache 2.0, 5.20 GB text-only GGUF) serving as the
+      non-thinking baseline with strong structured JSON formatting and tool calling.

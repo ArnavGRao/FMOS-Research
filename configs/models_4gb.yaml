@@ -1,0 +1,191 @@
+# Partner A Model Manifest — NVIDIA RTX 3050 (4 GB VRAM Budget)
+# All local router weight files strictly < 2.7 GB (actual 0.55-2.60 GB) leaving >= ~0.5 GB of the
+# ~3.2 GB usable VRAM free for KV cache and compute buffers with 100% GPU layers (-ngl 99).
+# Source: FMOS Dual-GPU Team Plan (Revised), Section 1 (Page 2), Section 2.2 (Pages 5-6), Phase 0 (Page 17).
+
+machine_tag: rtx3050_4gb
+partner: Partner A
+gpu_name: NVIDIA GeForce RTX 3050 4GB
+total_vram_mb: 4096
+usable_vram_mb: 3277
+max_weight_gb: 2.7
+text_only_no_mmproj: true
+llama_cpp_release_tag: b5369
+default_context_standard: 4096
+default_context_c16: 8192
+kv_cache_quant_c16: q8_0
+n_gpu_layers: 99
+seed: 42
+
+models:
+  - model_id: qwen3.5-0.8b
+    display_name: Qwen3.5-0.8B
+    family: Qwen3.5
+    tier: ultra_small
+    params_b: 0.8
+    hf_repo: Qwen/Qwen3.5-0.8B
+    ollama_tag: qwen3.5:0.8b
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    weight_gb_range: [0.55, 1.7]
+    quantizations:
+      FP16: {est_weight_gb: 1.65, est_total_vram_mb: 2050}
+      Q8_0: {est_weight_gb: 0.90, est_total_vram_mb: 1250}
+      Q4_K_M: {est_weight_gb: 0.62, est_total_vram_mb: 950}
+      Q3_K_M: {est_weight_gb: 0.58, est_total_vram_mb: 900}
+      Q2_K: {est_weight_gb: 0.55, est_total_vram_mb: 860}
+
+  - model_id: llama-3.2-1b-instruct
+    display_name: Llama-3.2-1B-Instruct
+    family: Llama-3.2
+    tier: ultra_small
+    params_b: 1.24
+    hf_repo: meta-llama/Llama-3.2-1B-Instruct
+    ollama_tag: llama3.2:1b
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    weight_gb_range: [0.8, 2.4]
+    quantizations:
+      FP16: {est_weight_gb: 2.40, est_total_vram_mb: 2820}
+      Q8_0: {est_weight_gb: 1.32, est_total_vram_mb: 1680}
+      Q4_K_M: {est_weight_gb: 0.81, est_total_vram_mb: 1180}
+      Q3_K_M: {est_weight_gb: 0.72, est_total_vram_mb: 1080}
+      Q2_K: {est_weight_gb: 0.65, est_total_vram_mb: 1000}
+
+  - model_id: lfm2.5-1.2b
+    display_name: LFM2.5-1.2B (Liquid AI)
+    family: LFM2.5
+    tier: ultra_small
+    params_b: 1.2
+    hf_repo: LiquidAI/LFM2.5-1.2B-Instruct
+    ollama_tag: lfm2.5:1.2b
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    weight_gb_range: [0.7, 1.3]
+    quantizations:
+      Q8_0: {est_weight_gb: 1.30, est_total_vram_mb: 1680}
+      Q4_K_M: {est_weight_gb: 0.80, est_total_vram_mb: 1160}
+      Q3_K_M: {est_weight_gb: 0.74, est_total_vram_mb: 1090}
+      Q2_K: {est_weight_gb: 0.70, est_total_vram_mb: 1040}
+
+  - model_id: qwen3-1.7b
+    display_name: Qwen3-1.7B
+    family: Qwen3
+    tier: ultra_small
+    params_b: 1.72
+    hf_repo: Qwen/Qwen3-1.7B
+    ollama_tag: qwen3:1.7b
+    supports_reasoning_low: true
+    reasoning_modes: ["low", "off"]
+    thinking_budget_tokens: 128
+    lora_candidate: true
+    weight_gb_range: [1.1, 1.8]
+    quantizations:
+      Q8_0: {est_weight_gb: 1.80, est_total_vram_mb: 2220}
+      Q4_K_M: {est_weight_gb: 1.15, est_total_vram_mb: 1550}
+      Q3_K_M: {est_weight_gb: 1.00, est_total_vram_mb: 1380}
+      Q2_K: {est_weight_gb: 0.88, est_total_vram_mb: 1250}
+
+  - model_id: qwen3.5-2b
+    display_name: Qwen3.5-2B
+    family: Qwen3.5
+    tier: small
+    params_b: 2.0
+    hf_repo: Qwen/Qwen3.5-2B
+    ollama_tag: qwen3.5:2b
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    lora_candidate: true
+    weight_gb_range: [1.3, 2.4]
+    quantizations:
+      Q8_0: {est_weight_gb: 2.35, est_total_vram_mb: 2820}
+      Q4_K_M: {est_weight_gb: 1.38, est_total_vram_mb: 1820}
+      Q3_K_M: {est_weight_gb: 1.20, est_total_vram_mb: 1620}
+      Q2_K: {est_weight_gb: 1.05, est_total_vram_mb: 1460}
+
+  - model_id: smollm3-3b
+    display_name: SmolLM3-3B
+    family: SmolLM3
+    tier: small
+    params_b: 3.0
+    hf_repo: HuggingFaceTB/SmolLM3-3B
+    ollama_tag: smollm3:3b
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    weight_gb_range: [1.5, 1.9]
+    quantizations:
+      Q4_K_M: {est_weight_gb: 1.90, est_total_vram_mb: 2420}
+      Q3_K_M: {est_weight_gb: 1.65, est_total_vram_mb: 2150}
+      Q2_K: {est_weight_gb: 1.50, est_total_vram_mb: 1980}
+
+  - model_id: llama-3.2-3b-instruct
+    display_name: Llama-3.2-3B-Instruct
+    family: Llama-3.2
+    tier: small
+    params_b: 3.21
+    hf_repo: meta-llama/Llama-3.2-3B-Instruct
+    ollama_tag: llama3.2:3b
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    weight_gb_range: [1.6, 2.0]
+    quantizations:
+      Q4_K_M: {est_weight_gb: 2.00, est_total_vram_mb: 2540}
+      Q3_K_M: {est_weight_gb: 1.75, est_total_vram_mb: 2260}
+      Q2_K: {est_weight_gb: 1.60, est_total_vram_mb: 2100}
+
+  - model_id: phi-4-mini-instruct
+    display_name: Phi-4-mini-instruct (3.8B)
+    family: Phi-4
+    tier: small
+    params_b: 3.84
+    hf_repo: microsoft/Phi-4-mini-instruct
+    ollama_tag: phi4-mini
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    is_cross_gpu_anchor: true
+    anchor_quant: Q4_K_M
+    weight_gb_range: [1.5, 2.5]
+    quantizations:
+      Q4_K_M: {est_weight_gb: 2.49, est_total_vram_mb: 3060}
+      Q3_K_M: {est_weight_gb: 1.95, est_total_vram_mb: 2500}
+      Q2_K: {est_weight_gb: 1.50, est_total_vram_mb: 2040}
+
+  - model_id: qwen3.5-4b
+    display_name: Qwen3.5-4B
+    family: Qwen3.5
+    tier: small
+    params_b: 4.0
+    hf_repo: Qwen/Qwen3.5-4B
+    ollama_tag: qwen3.5:4b
+    supports_reasoning_low: true
+    reasoning_modes: ["low", "off"]
+    thinking_budget_tokens: 128
+    weight_gb_range: [1.7, 2.6]
+    quantizations:
+      Q4_K_M: {est_weight_gb: 2.60, est_total_vram_mb: 3180}
+      Q3_K_M: {est_weight_gb: 2.15, est_total_vram_mb: 2720}
+      Q2_K: {est_weight_gb: 1.70, est_total_vram_mb: 2260}
+
+encoders:
+  - model_id: deberta-v3-small
+    display_name: DeBERTa-v3-small (4-class encoder)
+    hf_repo: microsoft/deberta-v3-small
+    params_b: 0.141
+    precision: FP16
+    est_total_vram_mb: 480
+    max_seq_len: 512
+
+  - model_id: modernbert-base
+    display_name: ModernBERT-base (4-class encoder)
+    hf_repo: answerdotai/ModernBERT-base
+    params_b: 0.149
+    precision: FP16
+    est_total_vram_mb: 680
+    max_seq_len: 8192

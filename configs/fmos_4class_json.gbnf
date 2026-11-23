@@ -1,0 +1,5 @@
+# FMOS 4-Class Router JSON GBNF Grammar (Optional structured JSON mode for Ollama/llama.cpp)
+root ::= fast-obj | slow-obj
+fast-obj ::= "{\"route\": \"FAST\", \"trap\": \"NONE\"}"
+slow-obj ::= "{\"route\": \"SLOW\", \"trap\": \"" trap "\"}"
+trap ::= "DATA_TRAP" | "MODEL_TRAP" | "SECURITY_TRAP"

@@ -1,0 +1,3 @@
+# FMOS 4-Class Router GBNF Grammar (Architecture 2)
+# Enforces strict decoding into one of the four canonical FMOS routing classes.
+root ::= "FAST" | "SLOW_DATA_TRAP" | "SLOW_MODEL_TRAP" | "SLOW_SECURITY_TRAP"

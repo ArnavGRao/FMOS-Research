@@ -1,0 +1,167 @@
+# Partner B Router Model Manifest — NVIDIA RTX 4060 (8 GB VRAM Budget)
+# Covers FP16/Q8_0 3B routers, Q6_K/Q8_0 4B routers, Gemma 4 E2B, 8B-9B text-only GGUF routers,
+# and the shared Cross-GPU Anchor (Phi-4-mini-instruct Q4_K_M).
+# All selected text-only GGUF weights stay strictly <= 6.4 GB (no mmproj vision projectors;
+# 12B-14B models excluded) so ~0.8 GB OS overhead + >= ~0.7 GB KV/compute headroom remain free
+# inside 8 GB VRAM with 100% GPU layers (-ngl 99).
+# Source: FMOS Dual-GPU Team Plan (Revised), Section 1 (Page 2), Section 2.2 (Pages 5-6), Phase 0 (Page 17).
+
+machine_tag: rtx4060_8gb
+partner: Partner B
+gpu_name: NVIDIA GeForce RTX 4060 8GB
+total_vram_mb: 8192
+usable_vram_mb: 7373
+max_weight_gb: 6.4
+text_only_no_mmproj: true
+llama_cpp_release_tag: b5369
+default_context_standard: 4096
+default_context_c16: 8192
+kv_cache_quant_c16: q8_0
+n_gpu_layers: 99
+seed: 42
+
+models:
+  # Shared Cross-GPU Speed Calibration Anchor (100-prompt anchor_100.jsonl) + 4B High-Precision
+  - model_id: phi-4-mini-instruct
+    display_name: Phi-4-mini-instruct (3.8B) — High-Precision & Cross-GPU Anchor
+    family: Phi-4
+    tier: small_high_precision
+    params_b: 3.84
+    hf_repo: microsoft/Phi-4-mini-instruct
+    ollama_tag: phi4-mini
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    is_cross_gpu_anchor: true
+    anchor_quant: Q4_K_M
+    weight_gb_range: [2.49, 4.9]
+    quantizations:
+      Q8_0: {est_weight_gb: 4.10, est_total_vram_mb: 4780}
+      Q6_K: {est_weight_gb: 3.20, est_total_vram_mb: 3860}
+      Q4_K_M: {est_weight_gb: 2.49, est_total_vram_mb: 3060, anchor_only: true}
+
+  - model_id: llama-3.2-3b-instruct
+    display_name: Llama-3.2-3B-Instruct (FP16 / Q8_0)
+    family: Llama-3.2
+    tier: small_high_precision
+    params_b: 3.21
+    hf_repo: meta-llama/Llama-3.2-3B-Instruct
+    ollama_tag: llama3.2:3b-instruct-q8_0
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    weight_gb_range: [3.3, 6.4]
+    quantizations:
+      FP16: {est_weight_gb: 6.40, est_total_vram_mb: 7120}
+      Q8_0: {est_weight_gb: 3.42, est_total_vram_mb: 4080}
+
+  - model_id: smollm3-3b
+    display_name: SmolLM3-3B (FP16 / Q8_0)
+    family: SmolLM3
+    tier: small_high_precision
+    params_b: 3.0
+    hf_repo: HuggingFaceTB/SmolLM3-3B
+    ollama_tag: smollm3:3b
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    weight_gb_range: [3.3, 6.4]
+    quantizations:
+      FP16: {est_weight_gb: 6.15, est_total_vram_mb: 6880}
+      Q8_0: {est_weight_gb: 3.30, est_total_vram_mb: 3960}
+
+  - model_id: qwen3.5-4b
+    display_name: Qwen3.5-4B (High-Precision Q8_0 / Q6_K)
+    family: Qwen3.5
+    tier: small_high_precision
+    params_b: 4.0
+    hf_repo: Qwen/Qwen3.5-4B
+    ollama_tag: qwen3.5:4b
+    supports_reasoning_low: true
+    reasoning_modes: ["low", "off"]
+    thinking_budget_tokens: 128
+    weight_gb_range: [3.1, 4.9]
+    quantizations:
+      Q8_0: {est_weight_gb: 4.45, est_total_vram_mb: 5150}
+      Q6_K: {est_weight_gb: 3.35, est_total_vram_mb: 4040}
+
+  - model_id: gemma-4-e2b
+    display_name: Gemma 4 E2B (Text-Only GGUF)
+    family: Gemma-4
+    tier: mid_small
+    params_b: 4.5
+    hf_repo: google/gemma-4-E2B-it
+    ollama_tag: gemma4:e2b
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    weight_gb_range: [3.1, 5.1]
+    quantizations:
+      Q8_0: {est_weight_gb: 5.05, est_total_vram_mb: 5780}
+      Q4_K_M: {est_weight_gb: 3.15, est_total_vram_mb: 3840}
+
+  - model_id: qwen3.5-9b
+    display_name: Qwen3.5-9B (Text-Only GGUF)
+    family: Qwen3.5
+    tier: router_8b_9b
+    params_b: 9.0
+    hf_repo: Qwen/Qwen3.5-9B
+    ollama_tag: qwen3.5:9b
+    supports_reasoning_low: true
+    reasoning_modes: ["low", "off"]
+    thinking_budget_tokens: 128
+    weight_gb_range: [3.7, 5.68]
+    quantizations:
+      Q4_K_M: {est_weight_gb: 5.68, est_total_vram_mb: 6450}
+      Q3_K_M: {est_weight_gb: 4.65, est_total_vram_mb: 5400}
+      Q2_K: {est_weight_gb: 3.70, est_total_vram_mb: 4420}
+
+  - model_id: qwen3-8b
+    display_name: Qwen3-8B
+    family: Qwen3
+    tier: router_8b_9b
+    params_b: 8.19
+    hf_repo: Qwen/Qwen3-8B
+    ollama_tag: qwen3:8b
+    supports_reasoning_low: true
+    reasoning_modes: ["low", "off"]
+    thinking_budget_tokens: 128
+    weight_gb_range: [3.06, 5.45]
+    quantizations:
+      Q5_K_M: {est_weight_gb: 5.45, est_total_vram_mb: 6220}
+      Q4_K_M: {est_weight_gb: 4.95, est_total_vram_mb: 5700}
+      Q3_K_M: {est_weight_gb: 4.05, est_total_vram_mb: 4780}
+      Q2_K: {est_weight_gb: 3.06, est_total_vram_mb: 3780}
+
+  - model_id: gemma-4-e4b
+    display_name: Gemma 4 E4B (Text-Only GGUF)
+    family: Gemma-4
+    tier: router_8b_9b
+    params_b: 8.0
+    hf_repo: google/gemma-4-E4B-it
+    ollama_tag: gemma4:e4b
+    supports_reasoning_low: true
+    reasoning_modes: ["low", "off"]
+    thinking_budget_tokens: 128
+    weight_gb_range: [3.6, 5.41]
+    quantizations:
+      Q4_K_M: {est_weight_gb: 5.41, est_total_vram_mb: 6300}
+      Q3_K_M: {est_weight_gb: 4.50, est_total_vram_mb: 5320}
+      Q2_K: {est_weight_gb: 3.60, est_total_vram_mb: 4380}
+
+  - model_id: ministral-3-8b-instruct
+    display_name: Ministral 3 8B Instruct (Text-Only GGUF)
+    family: Ministral-3
+    tier: router_8b_9b
+    params_b: 8.4
+    hf_repo: mistralai/Ministral-3-8B-Instruct-2512
+    ollama_tag: ministral-3:8b
+    supports_reasoning_low: false
+    reasoning_modes: ["off"]
+    thinking_budget_tokens: 0
+    weight_gb_range: [3.35, 6.06]
+    quantizations:
+      Q5_K_M: {est_weight_gb: 6.06, est_total_vram_mb: 6820}
+      Q4_K_M: {est_weight_gb: 5.20, est_total_vram_mb: 5960}
+      Q3_K_M: {est_weight_gb: 4.25, est_total_vram_mb: 4980}
+      Q2_K: {est_weight_gb: 3.35, est_total_vram_mb: 4060}
