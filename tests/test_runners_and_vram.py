@@ -200,5 +200,6 @@ def test_hardware_profile_capture() -> None:
         assert profile.tier2_verification_seeds == [101, 102, 103, 104, 105]
         assert profile.cascade_replay_seeds == [201, 202, 203, 204, 205]
         assert profile.system_ram_gb > 0
+        assert mon.is_gpu_healthy() is True
     finally:
         mon.shutdown()

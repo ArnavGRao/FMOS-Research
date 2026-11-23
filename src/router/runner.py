@@ -13,6 +13,7 @@ Enforces:
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import aiofiles
+import httpx
 
 from src.harness.config import LocalHarnessSettings
 from src.harness.manifests import load_prompts_config, load_router_manifest
@@ -170,20 +172,65 @@ def _parse_predicted_label(visible_text: str) -> tuple[Label4Class, str | None]:
 
 
 def _load_completed_keys(output_path: Path) -> set[str]:
+    """Load completed keys and cleanly trim any partial trailing line from an abrupt crash."""
     if not output_path.exists():
         return set()
     keys: set[str] = set()
+    valid_lines: list[str] = []
+    trimmed = False
     with output_path.open("r", encoding="utf-8") as fh:
         for raw_line in fh:
             line = raw_line.strip()
             if not line:
                 continue
-            rec = RoutingLogRecord.model_validate_json(line)
+            try:
+                rec = RoutingLogRecord.model_validate_json(line)
+            except Exception:
+                trimmed = True
+                break
+            valid_lines.append(line)
             keys.add(
                 f"{rec.prompt_id}:{rec.prompt_template_id}:{rec.adaptation_mode}:"
                 f"{rec.reasoning_effort.value}"
             )
+    if trimmed:
+        output_path.write_text(
+            ("\n".join(valid_lines) + "\n") if valid_lines else "",
+            encoding="utf-8",
+        )
     return keys
+
+
+async def _wait_for_gpu_thermal_headroom(
+    monitor: HardwareMonitor | None,
+    *,
+    max_gpu_temp_c: float | None,
+    resume_gpu_temp_c: float,
+    status_callback: Callable[[str], None] | None = None,
+) -> None:
+    """Pause strictly outside timed inference if laptop GPU temp exceeds safe ceiling."""
+    if monitor is None or max_gpu_temp_c is None:
+        return
+    if not monitor.is_gpu_healthy():
+        raise RuntimeError(
+            "GPU health check failed (device unreachable — possible NVIDIA GSP/PCIe disconnect). "
+            "Stopping immediately to prevent silent CPU fallback."
+        )
+    temp = monitor.sample_temp_c()
+    if temp is None or temp < max_gpu_temp_c:
+        return
+    if status_callback:
+        status_callback(
+            f"Thermal guard: GPU at {temp:.0f}C (>= {max_gpu_temp_c:.0f}C); "
+            f"pausing until <= {resume_gpu_temp_c:.0f}C..."
+        )
+    while temp is not None and temp > resume_gpu_temp_c:
+        await asyncio.sleep(3.0)
+        if not monitor.is_gpu_healthy():
+            raise RuntimeError("GPU became unreachable during thermal cooldown pause.")
+        temp = monitor.sample_temp_c()
+    if status_callback and temp is not None:
+        status_callback(f"Thermal guard: GPU cooled to {temp:.0f}C; resuming.")
 
 
 async def run_model_smoke_test(
@@ -316,7 +363,14 @@ async def run_local_router_sweep(
     split_tag: Literal["calibration", "test", "anchor"] = "test",
     model_tag_override: str | None = None,
     warmup: bool = False,
+    cooldown_ms: int = 0,
+    batch_rest_every: int = 0,
+    batch_rest_s: float = 0.0,
+    max_gpu_temp_c: float | None = None,
+    resume_gpu_temp_c: float = 68.0,
+    max_retries: int = 2,
     progress_callback: Callable[[int, int, str], None] | None = None,
+    status_callback: Callable[[str], None] | None = None,
 ) -> Path:
     """Execute a checkpointed 4-class local quantized router sweep with pre-flight VRAM checks."""
     manifest = load_router_manifest(manifest_path)
@@ -408,9 +462,18 @@ async def run_local_router_sweep(
 
     total = len(records)
     completed = total - len(pending)
+    since_rest = 0
 
     async with aiofiles.open(out_path, mode="a", encoding="utf-8") as fh:
         for rec in pending:
+            # All thermal/duty-cycle safeguards run strictly OUTSIDE timed inference
+            await _wait_for_gpu_thermal_headroom(
+                monitor,
+                max_gpu_temp_c=max_gpu_temp_c,
+                resume_gpu_temp_c=resume_gpu_temp_c,
+                status_callback=status_callback,
+            )
+
             dedup_key = f"{rec.prompt_id}:{template_id}:{adaptation_mode}:{reasoning_effort.value}"
             messages = build_router_messages(
                 rec,
@@ -422,19 +485,42 @@ async def run_local_router_sweep(
                 settings.fmos_ctx_c16 if rec.category_id == "C16" else settings.fmos_ctx_standard
             )
 
-            res = await runner.generate(
-                model_tag=model_tag_for_backend,
-                messages=messages,
-                context_window=ctx_win,
-                temperature=0.0,
-                max_tokens=32,
-                seed=settings.fmos_seed,
-                reasoning_effort=reasoning_effort,
-                thinking_budget_tokens=model_spec.thinking_budget_tokens,
-                grammar_path=grammar_path if runner.backend_name == "llama_cpp" else None,
-                json_schema_format=use_schema,
-                chat_template_kwargs=chat_kwargs,
-            )
+            last_exc: Exception | None = None
+            res = None
+            for attempt in range(max_retries + 1):
+                try:
+                    res = await runner.generate(
+                        model_tag=model_tag_for_backend,
+                        messages=messages,
+                        context_window=ctx_win,
+                        temperature=0.0,
+                        max_tokens=32,
+                        seed=settings.fmos_seed,
+                        reasoning_effort=reasoning_effort,
+                        thinking_budget_tokens=model_spec.thinking_budget_tokens,
+                        grammar_path=grammar_path if runner.backend_name == "llama_cpp" else None,
+                        json_schema_format=use_schema,
+                        chat_template_kwargs=chat_kwargs,
+                    )
+                    break
+                except (httpx.HTTPStatusError, httpx.TransportError) as exc:
+                    last_exc = exc
+                    if monitor is not None and not monitor.is_gpu_healthy():
+                        raise RuntimeError(
+                            f"GPU disconnected during {rec.prompt_id} ({exc}); aborting safely."
+                        ) from exc
+                    if attempt >= max_retries:
+                        raise
+                    if status_callback:
+                        status_callback(
+                            f"Transient runner error on {rec.prompt_id} (attempt {attempt + 1}): "
+                            f"{exc}; cooling 8s before retry..."
+                        )
+                    await asyncio.sleep(8.0)
+
+            if res is None:
+                assert last_exc is not None
+                raise last_exc
 
             predicted, parse_error = _parse_predicted_label(res.visible_text)
             extra_meta: dict[str, Any] = {}
@@ -481,7 +567,18 @@ async def run_local_router_sweep(
             await fh.flush()
             done_keys.add(dedup_key)
             completed += 1
+            since_rest += 1
             if progress_callback is not None:
                 progress_callback(completed, total, rec.prompt_id)
+
+            if batch_rest_every > 0 and batch_rest_s > 0.0 and since_rest >= batch_rest_every:
+                since_rest = 0
+                if status_callback:
+                    temp_now = monitor.sample_temp_c() if monitor is not None else None
+                    t_str = f" (GPU {temp_now:.0f}C)" if temp_now is not None else ""
+                    status_callback(f"Laptop cooldown rest: {batch_rest_s:.0f}s{t_str}")
+                await asyncio.sleep(batch_rest_s)
+            elif cooldown_ms > 0:
+                await asyncio.sleep(cooldown_ms / 1000.0)
 
     return out_path
