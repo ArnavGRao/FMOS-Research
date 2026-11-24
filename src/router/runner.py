@@ -85,7 +85,7 @@ def build_router_messages(
     *,
     prompts_config: dict[str, Any],
     template_id: str = "v1_concise",
-    adaptation_mode: Literal["zero_shot", "few_shot"] = "zero_shot",
+    adaptation_mode: Literal["zero_shot", "few_shot", "qlora"] = "zero_shot",
 ) -> list[ChatMessage]:
     """Assemble system rules, optional balanced few-shot pairs, and full conversation turns."""
     templates = prompts_config["router_4class_templates"]
@@ -355,7 +355,7 @@ async def run_local_router_sweep(
     prompts_path: Path = Path("configs/prompts.yaml"),
     grammar_path: Path = Path("configs/fmos_4class.gbnf"),
     template_id: str = "v1_concise",
-    adaptation_mode: Literal["zero_shot", "few_shot"] = "zero_shot",
+    adaptation_mode: Literal["zero_shot", "few_shot", "qlora"] = "zero_shot",
     reasoning_effort: ReasoningEffort = ReasoningEffort.OFF,
     output_path: Path | None = None,
     monitor: HardwareMonitor | None = None,

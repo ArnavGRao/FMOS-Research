@@ -65,8 +65,8 @@ ENCODER_SPECS: dict[str, EncoderSpec] = {
         model_id="modernbert-base",
         hf_repo="answerdotai/ModernBERT-base",
         max_seq_len=8192,
-        batch_size=2,
-        grad_accum=8,
+        batch_size=1,
+        grad_accum=16,
         learning_rate=2e-5,
         epochs=6,
     ),
@@ -92,6 +92,8 @@ def train_and_evaluate_encoder(
     output_jsonl: Path | None = None,
     seed: int = 42,
     max_gpu_temp_c: float = 75.0,
+    resume_gpu_temp_c: float = 68.0,
+    cleanup_checkpoints: bool = True,
 ) -> Path:
     """Fine-tune a 4-class encoder on 405 calibration prompts and log 945 Test predictions."""
     if encoder_id not in ENCODER_SPECS:
@@ -102,13 +104,17 @@ def train_and_evaluate_encoder(
             "Wait for Partner B's Mid-Fork Sync PR before Phase 2 encoder training."
         )
 
+    import shutil
+
     import torch
     from sklearn.model_selection import StratifiedShuffleSplit
     from torch.utils.data import Dataset
     from transformers import (
         AutoModelForSequenceClassification,
         AutoTokenizer,
+        DataCollatorWithPadding,
         Trainer,
+        TrainerCallback,
         TrainingArguments,
     )
 
@@ -139,7 +145,7 @@ def train_and_evaluate_encoder(
                 txt,
                 truncation=True,
                 max_length=spec.max_seq_len,
-                padding="max_length" if spec.max_seq_len <= 512 else False,
+                padding=False,
             )
             enc["labels"] = lbl
             return dict(enc)
@@ -157,6 +163,26 @@ def train_and_evaluate_encoder(
     save_dir.mkdir(parents=True, exist_ok=True)
     use_fp16 = torch.cuda.is_available()
 
+    train_mon = HardwareMonitor(gpu_index=0, poll_interval_ms=50)
+
+    class _ThermalCallback(TrainerCallback):
+        def _cool(self, pause_s: float = 0.0) -> None:
+            temp = train_mon.sample_temp_c()
+            if temp is not None and temp >= max_gpu_temp_c:
+                while temp is not None and temp > resume_gpu_temp_c:
+                    time.sleep(3.0)
+                    temp = train_mon.sample_temp_c()
+            elif pause_s > 0.0:
+                time.sleep(pause_s)
+
+        def on_step_end(self, args: Any, state: Any, control: Any, **kwargs: Any) -> Any:
+            self._cool(0.05)
+            return control
+
+        def on_epoch_end(self, args: Any, state: Any, control: Any, **kwargs: Any) -> Any:
+            self._cool(3.0)
+            return control
+
     args = TrainingArguments(
         output_dir=str(save_dir),
         num_train_epochs=spec.epochs,
@@ -165,28 +191,33 @@ def train_and_evaluate_encoder(
         gradient_accumulation_steps=spec.grad_accum,
         learning_rate=spec.learning_rate,
         weight_decay=0.01,
-        warmup_ratio=0.1,
+        warmup_steps=0.1,
         fp16=use_fp16,
         eval_strategy="epoch",
         save_strategy="epoch",
         load_best_model_at_end=True,
         metric_for_best_model="eval_loss",
         seed=seed,
-        logging_steps=20,
+        logging_steps=10,
         save_total_limit=1,
         report_to=[],
     )
 
-    trainer = Trainer(
-        model=model,
-        args=args,
-        train_dataset=_PromptDataset(list(train_idx)),
-        eval_dataset=_PromptDataset(list(val_idx)),
-        processing_class=tokenizer,
-    )
-    trainer.train()
-    trainer.save_model(str(save_dir / "best"))
-    tokenizer.save_pretrained(str(save_dir / "best"))
+    try:
+        trainer = Trainer(
+            model=model,
+            args=args,
+            train_dataset=_PromptDataset(list(train_idx)),
+            eval_dataset=_PromptDataset(list(val_idx)),
+            data_collator=DataCollatorWithPadding(tokenizer=tokenizer),
+            processing_class=tokenizer,
+            callbacks=[_ThermalCallback()],
+        )
+        trainer.train()
+        trainer.save_model(str(save_dir / "best"))
+        tokenizer.save_pretrained(str(save_dir / "best"))
+    finally:
+        train_mon.shutdown()
 
     # Evaluate on the 945-prompt Locked Test split with per-prompt latency & VRAM telemetry
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
@@ -213,7 +244,7 @@ def train_and_evaluate_encoder(
             torch.cuda.synchronize()
 
         with out_path.open("w", encoding="utf-8") as fh:
-            for rec in test_recs:
+            for idx, rec in enumerate(test_recs, start=1):
                 temp = mon.sample_temp_c()
                 while temp is not None and temp >= max_gpu_temp_c:
                     time.sleep(3.0)
@@ -272,7 +303,16 @@ def train_and_evaluate_encoder(
                     seed=seed,
                 )
                 fh.write(log_rec.model_dump_json() + "\n")
+                if idx % 100 == 0:
+                    time.sleep(0.5)
     finally:
         mon.shutdown()
+        if torch.cuda.is_available():
+            del model
+            torch.cuda.empty_cache()
+
+    if cleanup_checkpoints:
+        for ckpt in save_dir.glob("checkpoint-*"):
+            shutil.rmtree(ckpt, ignore_errors=True)
 
     return out_path

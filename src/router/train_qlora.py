@@ -12,16 +12,27 @@ Implements Section 2.2 Mode B (Page 7) & Subsection 6.4 Step 5 (Page 18):
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from src.harness.dataset import read_dataset_jsonl
 from src.harness.manifests import load_prompts_config
-from src.harness.schemas import DatasetPromptRecord
+from src.harness.reasoning import parse_4class_label
+from src.harness.schemas import (
+    ArchitectureType,
+    DatasetPromptRecord,
+    Label4Class,
+    MachineTag,
+    ReasoningEffort,
+    RoutingLogRecord,
+)
+from src.harness.vram import HardwareMonitor
 from src.router.runner import build_router_messages
 from src.router.select_templates import load_ground_truth_map
 
@@ -64,6 +75,32 @@ def find_llama_quantize_binary() -> tuple[Path | None, dict[str, str]]:
     return None, dict(os.environ)
 
 
+def _render_chat_text(
+    tokenizer: Any,
+    messages: list[dict[str, Any]],
+    *,
+    add_generation_prompt: bool,
+) -> str:
+    """Render chat messages with thinking explicitly disabled for Qwen3 / Qwen3.5."""
+    try:
+        return str(
+            tokenizer.apply_chat_template(
+                messages,
+                tokenize=False,
+                add_generation_prompt=add_generation_prompt,
+                enable_thinking=False,
+            )
+        )
+    except TypeError:
+        return str(
+            tokenizer.apply_chat_template(
+                messages,
+                tokenize=False,
+                add_generation_prompt=add_generation_prompt,
+            )
+        )
+
+
 def build_qlora_sft_examples(
     *,
     calibration_records: list[DatasetPromptRecord],
@@ -85,12 +122,13 @@ def build_qlora_sft_examples(
             adaptation_mode="zero_shot",
         )
         target_lbl = gt_map.get(rec.prompt_id, rec.expected_label).value
+        target_json = json.dumps({"label": target_lbl})
         examples.append(
             {
                 "prompt_id": rec.prompt_id,
                 "messages": [
                     *[m.model_dump(exclude_none=True) for m in msgs],
-                    {"role": "assistant", "content": target_lbl},
+                    {"role": "assistant", "content": target_json},
                 ],
             }
         )
@@ -106,6 +144,8 @@ def train_4class_qlora(
     template_id: str = "v1_concise",
     output_dir: Path = Path("models/qlora"),
     seed: int = 42,
+    max_gpu_temp_c: float = 75.0,
+    resume_gpu_temp_c: float = 68.0,
 ) -> Path:
     """Train a 4-bit QLoRA 4-class router adapter safely within RTX 3050 4 GB VRAM."""
     if model_id not in QLORA_CANDIDATES:
@@ -121,7 +161,12 @@ def train_4class_qlora(
     import torch
     from datasets import Dataset as HFDataset
     from peft import LoraConfig, prepare_model_for_kbit_training
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    from transformers import (
+        AutoModelForCausalLM,
+        AutoTokenizer,
+        BitsAndBytesConfig,
+        TrainerCallback,
+    )
     from trl import SFTConfig, SFTTrainer
 
     spec = QLORA_CANDIDATES[model_id]
@@ -144,12 +189,21 @@ def train_4class_qlora(
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
+    rendered = [
+        {
+            "prompt_id": ex["prompt_id"],
+            "text": _render_chat_text(tokenizer, ex["messages"], add_generation_prompt=False),
+        }
+        for ex in examples
+    ]
+
     model = AutoModelForCausalLM.from_pretrained(
         spec.hf_repo,
         quantization_config=bnb_config,
         device_map={"": 0},
         torch_dtype=torch.float16,
     )
+    model.config.use_cache = False
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
 
     lora_cfg = LoraConfig(
@@ -172,6 +226,26 @@ def train_4class_qlora(
     adapter_dir = output_dir / f"{model_id}_adapter"
     adapter_dir.mkdir(parents=True, exist_ok=True)
 
+    train_mon = HardwareMonitor(gpu_index=0, poll_interval_ms=50)
+
+    class _ThermalCallback(TrainerCallback):
+        def _cool(self, pause_s: float = 0.0) -> None:
+            temp = train_mon.sample_temp_c()
+            if temp is not None and temp >= max_gpu_temp_c:
+                while temp is not None and temp > resume_gpu_temp_c:
+                    time.sleep(3.0)
+                    temp = train_mon.sample_temp_c()
+            elif pause_s > 0.0:
+                time.sleep(pause_s)
+
+        def on_step_end(self, args: Any, state: Any, control: Any, **kwargs: Any) -> Any:
+            self._cool(0.1)
+            return control
+
+        def on_epoch_end(self, args: Any, state: Any, control: Any, **kwargs: Any) -> Any:
+            self._cool(5.0)
+            return control
+
     sft_cfg = SFTConfig(
         output_dir=str(adapter_dir),
         num_train_epochs=spec.epochs,
@@ -181,9 +255,10 @@ def train_4class_qlora(
         optim="paged_adamw_8bit",
         learning_rate=spec.learning_rate,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.1,
+        warmup_steps=0.1,
         fp16=True,
-        max_length=spec.max_seq_len,
+        max_length=min(spec.max_seq_len, 1536),
+        dataset_text_field="text",
         seed=seed,
         logging_steps=10,
         save_strategy="epoch",
@@ -191,18 +266,268 @@ def train_4class_qlora(
         report_to=[],
     )
 
-    ds = HFDataset.from_list(examples)
-    trainer = SFTTrainer(
-        model=model,
-        args=sft_cfg,
-        train_dataset=ds,
-        processing_class=tokenizer,
-        peft_config=lora_cfg,
-    )
-    trainer.train()
-    trainer.save_model(str(adapter_dir / "final"))
-    tokenizer.save_pretrained(str(adapter_dir / "final"))
+    ds = HFDataset.from_list(rendered)
+    try:
+        trainer = SFTTrainer(
+            model=model,
+            args=sft_cfg,
+            train_dataset=ds,
+            processing_class=tokenizer,
+            peft_config=lora_cfg,
+            callbacks=[_ThermalCallback()],
+        )
+        trainer.train()
+        trainer.save_model(str(adapter_dir / "final"))
+        tokenizer.save_pretrained(str(adapter_dir / "final"))
+    finally:
+        train_mon.shutdown()
+        for ckpt in adapter_dir.glob("checkpoint-*"):
+            shutil.rmtree(ckpt, ignore_errors=True)
+        if torch.cuda.is_available():
+            del model
+            torch.cuda.empty_cache()
+
     return adapter_dir / "final"
+
+
+def evaluate_qlora_peft_on_test(
+    *,
+    model_id: str,
+    adapter_dir: Path,
+    locked_test_jsonl: Path = Path("data/locked_test_945.jsonl"),
+    primary_ground_truth_jsonl: Path = Path("data/ground_truth/ground_truth_qwen3.5_9b.jsonl"),
+    prompts_path: Path = Path("configs/prompts.yaml"),
+    template_id: str = "v1_concise",
+    output_jsonl: Path | None = None,
+    seed: int = 42,
+    max_gpu_temp_c: float = 75.0,
+    resume_gpu_temp_c: float = 68.0,
+) -> Path:
+    """Evaluate a 4-bit NF4 QLoRA adapter on 945 Locked Test prompts with Phase 0 JSONL logging."""
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+
+    spec = QLORA_CANDIDATES[model_id]
+    prompts_cfg = load_prompts_config(prompts_path)
+    test_recs = read_dataset_jsonl(locked_test_jsonl)
+    gt_map = load_ground_truth_map(primary_ground_truth_jsonl)
+
+    out_path = output_jsonl or Path(
+        f"results/raw/rtx3050_4gb/test_{model_id}_NF4_qlora_thinkoff_{template_id}.jsonl"
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    done_ids: set[str] = set()
+    if out_path.exists():
+        for ln in out_path.read_text(encoding="utf-8").splitlines():
+            if ln.strip():
+                done_ids.add(RoutingLogRecord.model_validate_json(ln).prompt_id)
+
+    pending = [r for r in test_recs if r.prompt_id not in done_ids]
+    if not pending:
+        return out_path
+
+    bnb_config = BitsAndBytesConfig(
+        load_in_4bit=True,
+        bnb_4bit_quant_type="nf4",
+        bnb_4bit_use_double_quant=True,
+        bnb_4bit_compute_dtype=torch.float16,
+    )
+    tokenizer = AutoTokenizer.from_pretrained(str(adapter_dir))
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+
+    base = AutoModelForCausalLM.from_pretrained(
+        spec.hf_repo,
+        quantization_config=bnb_config,
+        device_map={"": 0},
+        torch_dtype=torch.float16,
+    )
+    model = PeftModel.from_pretrained(base, str(adapter_dir))
+    model.eval()
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+
+    mon = HardwareMonitor(gpu_index=0, poll_interval_ms=20)
+    try:
+        # Fresh warm-up
+        warm_msgs = [
+            m.model_dump(exclude_none=True)
+            for m in build_router_messages(
+                pending[0],
+                prompts_config=prompts_cfg,
+                template_id=template_id,
+                adaptation_mode="zero_shot",
+            )
+        ]
+        warm_txt = _render_chat_text(tokenizer, warm_msgs, add_generation_prompt=True)
+        warm_inp = tokenizer(warm_txt, truncation=True, max_length=2048, return_tensors="pt").to(
+            device
+        )
+        with torch.no_grad():
+            _ = model.generate(
+                **warm_inp,
+                max_new_tokens=16,
+                do_sample=False,
+                pad_token_id=tokenizer.pad_token_id,
+            )
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+
+        with out_path.open("a", encoding="utf-8") as fh:
+            for idx, rec in enumerate(pending, start=1):
+                temp = mon.sample_temp_c()
+                if temp is not None and temp >= max_gpu_temp_c:
+                    while temp is not None and temp > resume_gpu_temp_c:
+                        time.sleep(3.0)
+                        temp = mon.sample_temp_c()
+
+                msgs = [
+                    m.model_dump(exclude_none=True)
+                    for m in build_router_messages(
+                        rec,
+                        prompts_config=prompts_cfg,
+                        template_id=template_id,
+                        adaptation_mode="zero_shot",
+                    )
+                ]
+                prompt_txt = _render_chat_text(tokenizer, msgs, add_generation_prompt=True)
+                max_len = 4096 if rec.category_id == "C16" else 2048
+                p_start_vram = mon.sample_vram_mb()
+                p_watts = mon.sample_power_watts()
+                t0 = time.perf_counter()
+                inp = tokenizer(
+                    prompt_txt, truncation=True, max_length=max_len, return_tensors="pt"
+                ).to(device)
+                prompt_toks = int(inp["input_ids"].shape[-1])
+                with torch.no_grad():
+                    out_ids = model.generate(
+                        **inp,
+                        max_new_tokens=20,
+                        do_sample=False,
+                        pad_token_id=tokenizer.pad_token_id,
+                    )
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+                latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                gen_ids = out_ids[0][prompt_toks:]
+                comp_toks = int(gen_ids.shape[-1])
+                raw_txt = str(tokenizer.decode(gen_ids, skip_special_tokens=True)).strip()
+                peak_vram = max(p_start_vram, mon.sample_vram_mb())
+                peak_ram = mon.sample_ram_mb()
+
+                parsed: Label4Class | None = None
+                parse_err: str | None = None
+                try:
+                    data = json.loads(raw_txt)
+                    if isinstance(data, dict) and isinstance(data.get("label"), str):
+                        parsed = parse_4class_label(data["label"])
+                except Exception:
+                    pass
+                if parsed is None:
+                    parsed = parse_4class_label(raw_txt)
+                if parsed is None:
+                    parsed = Label4Class.SLOW_MODEL_TRAP
+                    parse_err = f"unparseable_qlora_output:{raw_txt[:80]}"
+
+                expected_lbl = gt_map.get(rec.prompt_id, rec.expected_label)
+                log_rec = RoutingLogRecord(
+                    prompt_id=rec.prompt_id,
+                    split="test",
+                    expected_label=expected_lbl,
+                    predicted_label=parsed,
+                    model_name=model_id,
+                    quantization="NF4",
+                    adaptation_mode="qlora",
+                    prompt_template_id=template_id,
+                    machine_tag=MachineTag.RTX3050_4GB,
+                    reasoning_effort=ReasoningEffort.OFF,
+                    reasoning_tokens=0,
+                    completion_tokens=comp_toks,
+                    latency_ms=latency_ms,
+                    peak_vram_mb=peak_vram,
+                    peak_ram_mb=peak_ram,
+                    gpu_power_watts=p_watts,
+                    raw_output=raw_txt[:300],
+                    category_id=rec.category_id,
+                    architecture_type=ArchitectureType.LOCAL_ROUTER,
+                    backend="transformers",
+                    fast_path_backbone="qwen3.5-9b",
+                    secondary_traps=list(rec.secondary_traps),
+                    prompt_tokens=prompt_toks,
+                    tokens_per_sec=round(comp_toks / max(1e-4, latency_ms / 1000.0), 2),
+                    cpu_offload_detected=False,
+                    context_window=max_len,
+                    kv_cache_quant="none",
+                    seed=seed,
+                    extra={"parse_error": parse_err} if parse_err else {},
+                )
+                fh.write(log_rec.model_dump_json() + "\n")
+                fh.flush()
+                if idx % 50 == 0:
+                    time.sleep(3.0)
+                else:
+                    time.sleep(0.05)
+    finally:
+        mon.shutdown()
+        if torch.cuda.is_available():
+            del model
+            del base
+            torch.cuda.empty_cache()
+
+    return out_path
+
+
+def export_qlora_to_ollama_quants(
+    *,
+    model_id: str,
+    adapter_dir: Path,
+    merged_fp16_dir: Path,
+    ollama_host: str = "http://127.0.0.1:11434",
+    target_quants: tuple[str, ...] = ("Q4_K_M", "Q3_K_M", "Q2_K"),
+    cleanup_fp16_after: bool = True,
+) -> dict[str, str]:
+    """Merge LoRA adapter on CPU FP16 and import quantized models into Ollama (`-q`)."""
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    spec = QLORA_CANDIDATES[model_id]
+    base_model = AutoModelForCausalLM.from_pretrained(
+        spec.hf_repo,
+        torch_dtype=torch.float16,
+        device_map="cpu",
+        low_cpu_mem_usage=True,
+    )
+    merged = PeftModel.from_pretrained(base_model, str(adapter_dir)).merge_and_unload()
+    merged_fp16_dir.mkdir(parents=True, exist_ok=True)
+    merged.save_pretrained(str(merged_fp16_dir), safe_serialization=True)
+    AutoTokenizer.from_pretrained(str(adapter_dir)).save_pretrained(str(merged_fp16_dir))
+    del merged
+    del base_model
+
+    modelfile = merged_fp16_dir / "Modelfile"
+    modelfile.write_text(f"FROM {merged_fp16_dir.resolve()}\n", encoding="utf-8")
+
+    env = dict(os.environ)
+    env["OLLAMA_HOST"] = ollama_host
+    created_tags: dict[str, str] = {}
+    try:
+        for q in target_quants:
+            tag = f"fmos-qlora-{model_id}:{q.lower()}"
+            proc = subprocess.run(
+                ["ollama", "create", tag, "-f", str(modelfile), "-q", q],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if proc.returncode == 0:
+                created_tags[q] = tag
+    finally:
+        if cleanup_fp16_after:
+            shutil.rmtree(merged_fp16_dir, ignore_errors=True)
+    return created_tags
 
 
 def merge_qlora_on_cpu_and_quantize_gguf(

@@ -111,6 +111,34 @@ def compute_category_leakage_audit(
     return audit
 
 
+def _find_anchor_log_file(machine_dir: Path) -> Path | None:
+    """Locate the 100-prompt Phi-4-mini-instruct Q4_K_M Cross-GPU Anchor JSONL in a machine dir."""
+    if not machine_dir.exists():
+        return None
+    explicit = sorted(machine_dir.glob("*anchor*.jsonl"))
+    if explicit:
+        return explicit[0]
+    for fp in sorted(machine_dir.glob("*.jsonl")):
+        if fp.name.startswith("fastpath_"):
+            continue
+        first_line = next(
+            (ln for ln in fp.read_text(encoding="utf-8").splitlines() if ln.strip()), ""
+        )
+        if not first_line:
+            continue
+        try:
+            rec = RoutingLogRecord.model_validate_json(first_line)
+        except Exception:
+            continue
+        if (
+            rec.split == "anchor"
+            and rec.model_name == "phi-4-mini-instruct"
+            and rec.quantization == "Q4_K_M"
+        ):
+            return fp
+    return None
+
+
 def generate_unified_eval_report(
     *,
     raw_results_dir: Path = Path("results/raw"),
@@ -126,19 +154,19 @@ def generate_unified_eval_report(
     )
 
     # 1. Detect Cross-GPU Anchor logs on both machines for RTX 3050 -> RTX 4060 scaling
-    anchor_a_files = sorted((raw_results_dir / "rtx3050_4gb").glob("*anchor*.jsonl"))
-    anchor_b_files = sorted((raw_results_dir / "rtx4060_8gb").glob("*anchor*.jsonl"))
+    anchor_a_file = _find_anchor_log_file(raw_results_dir / "rtx3050_4gb")
+    anchor_b_file = _find_anchor_log_file(raw_results_dir / "rtx4060_8gb")
     anchor_cal: dict[str, Any] | None = None
     mult_3050_to_4060 = 1.0
-    if anchor_a_files and anchor_b_files:
+    if anchor_a_file is not None and anchor_b_file is not None:
         logs_a = [
             RoutingLogRecord.model_validate_json(ln)
-            for ln in anchor_a_files[0].read_text(encoding="utf-8").splitlines()
+            for ln in anchor_a_file.read_text(encoding="utf-8").splitlines()
             if ln.strip()
         ]
         logs_b = [
             RoutingLogRecord.model_validate_json(ln)
-            for ln in anchor_b_files[0].read_text(encoding="utf-8").splitlines()
+            for ln in anchor_b_file.read_text(encoding="utf-8").splitlines()
             if ln.strip()
         ]
         anchor_cal = compute_anchor_calibration(logs_a, logs_b)
@@ -155,6 +183,8 @@ def generate_unified_eval_report(
         if not mdir.exists():
             continue
         for fp in sorted(mdir.glob("*.jsonl")):
+            if fp.name.startswith("fastpath_"):
+                continue
             if "anchor" in fp.name.lower() and split_filter != "anchor":
                 continue
             recs = [

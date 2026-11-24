@@ -554,6 +554,16 @@ def test_eval(
                             f"  [Test {idx}/{len(pending_jobs)}] {model.model_id} {qname} "
                             f"{mode}/{effort.value}/{tmpl} -> {out_file.name}"
                         )
+
+                        def _test_cb(done: int, total: int, _pid: str) -> None:
+                            if done % 100 == 0 or done == total:
+                                temp_c = mon.sample_temp_c()
+                                t_tag = f" | GPU {temp_c:.0f}C" if temp_c is not None else ""
+                                console.print(f"    progress: {done}/{total}{t_tag}")
+
+                        def _test_status(msg: str) -> None:
+                            console.print(f"    [yellow]{msg}[/yellow]")
+
                         await run_local_router_sweep(
                             records=test_records,
                             runner=runner,
@@ -575,6 +585,8 @@ def test_eval(
                             batch_rest_s=batch_rest_s,
                             max_gpu_temp_c=max_gpu_temp_c,
                             resume_gpu_temp_c=resume_gpu_temp_c,
+                            progress_callback=_test_cb,
+                            status_callback=_test_status,
                         )
                         cnt, errs = validate_routing_jsonl(out_file)
                         if errs or cnt != len(test_records):
@@ -582,6 +594,9 @@ def test_eval(
                                 f"[red]Validation failed on {out_file.name}: {errs[:5]}[/red]"
                             )
                             raise typer.Exit(code=1)
+                        console.print(
+                            f"    [green]Validated[/green] {out_file.name} ({cnt} rows, 0 errors)"
+                        )
                         if sweep_cooldown_s > 0:
                             await asyncio.sleep(sweep_cooldown_s)
 
@@ -663,6 +678,147 @@ def run_anchor(
             mon.shutdown()
 
     asyncio.run(_run())
+
+
+@cli.command("train-encoder")
+def train_encoder_cmd(
+    encoders: Annotated[
+        str,
+        typer.Option(help="Comma-separated encoder IDs (deberta-v3-small,modernbert-base) or all."),
+    ] = "all",
+    ground_truth: Annotated[
+        Path, typer.Option()
+    ] = Path("data/ground_truth/ground_truth_qwen3.5_9b.jsonl"),
+    max_gpu_temp_c: Annotated[float, typer.Option()] = 75.0,
+) -> None:
+    """Partner A Step 5a (Phase 2): Fine-tune DeBERTa-v3-small / ModernBERT-base & eval on Test."""
+    from src.router.train_encoders import ENCODER_SPECS, train_and_evaluate_encoder
+
+    selected = _parse_csv(encoders) or list(ENCODER_SPECS.keys())
+    for enc_id in selected:
+        console.print(f"[bold cyan]Training & evaluating encoder:[/bold cyan] {enc_id}")
+        out_path = train_and_evaluate_encoder(
+            encoder_id=enc_id,
+            primary_ground_truth_jsonl=ground_truth,
+            max_gpu_temp_c=max_gpu_temp_c,
+        )
+        cnt, errs = validate_routing_jsonl(out_path)
+        if errs or cnt != 945:
+            console.print(f"[red]Encoder validation error on {out_path}:[/red] {errs[:5]}")
+            raise typer.Exit(code=1)
+        console.print(f"[bold green]Validated[/bold green] {out_path} ({cnt} rows, 0 errors)")
+
+
+@cli.command("train-qlora")
+def train_qlora_cmd(
+    models: Annotated[
+        str, typer.Option(help="Comma-separated QLoRA IDs (qwen3-1.7b,qwen3.5-2b) or all.")
+    ] = "all",
+    template_id: Annotated[str, typer.Option()] = "v1_concise",
+    ground_truth: Annotated[
+        Path, typer.Option()
+    ] = Path("data/ground_truth/ground_truth_qwen3.5_9b.jsonl"),
+    export_ollama_quants: Annotated[
+        bool, typer.Option(help="Also CPU-merge & quantize Q4_K_M/Q3_K_M/Q2_K into Ollama.")
+    ] = True,
+    max_gpu_temp_c: Annotated[float, typer.Option()] = 75.0,
+) -> None:
+    """Partner A Step 5b (Phase 2): 4-bit QLoRA training, Test eval & optional GGUF quant sweeps."""
+    from src.router.train_qlora import (
+        QLORA_CANDIDATES,
+        evaluate_qlora_peft_on_test,
+        export_qlora_to_ollama_quants,
+        train_4class_qlora,
+    )
+
+    settings = LocalHarnessSettings()
+    selected = _parse_csv(models) or list(QLORA_CANDIDATES.keys())
+    for mid in selected:
+        console.print(f"[bold cyan]Training 4-bit QLoRA adapter:[/bold cyan] {mid} ({template_id})")
+        adapter_dir = train_4class_qlora(
+            model_id=mid,
+            primary_ground_truth_jsonl=ground_truth,
+            template_id=template_id,
+            max_gpu_temp_c=max_gpu_temp_c,
+        )
+        console.print(
+            f"[green]Adapter saved:[/green] {adapter_dir}. Running 945-prompt NF4 Test..."
+        )
+        out_path = evaluate_qlora_peft_on_test(
+            model_id=mid,
+            adapter_dir=adapter_dir,
+            primary_ground_truth_jsonl=ground_truth,
+            template_id=template_id,
+            max_gpu_temp_c=max_gpu_temp_c,
+        )
+        cnt, errs = validate_routing_jsonl(out_path)
+        if errs or cnt != 945:
+            console.print(f"[red]QLoRA NF4 Test validation error:[/red] {errs[:5]}")
+            raise typer.Exit(code=1)
+        console.print(f"[bold green]Validated NF4 QLoRA[/bold green] {out_path} ({cnt} rows)")
+
+        if export_ollama_quants:
+            console.print(f"[cyan]CPU FP16 merge & Ollama quantize ({mid})...[/cyan]")
+            created = export_qlora_to_ollama_quants(
+                model_id=mid,
+                adapter_dir=adapter_dir,
+                merged_fp16_dir=Path("models/qlora") / f"{mid}_merged_fp16",
+                ollama_host=settings.ollama_host,
+            )
+            console.print(f"  Created Ollama QLoRA tags: {created}")
+            if created:
+                test_recs = read_dataset_jsonl(Path("data/locked_test_945.jsonl"))
+
+                async def _eval_gguf_quants(
+                    tags: dict[str, str],
+                    model_name: str,
+                    recs: list[object],
+                ) -> None:
+                    mon = HardwareMonitor(
+                        gpu_index=settings.fmos_gpu_index,
+                        poll_interval_ms=settings.fmos_vram_poll_interval_ms,
+                    )
+                    runner = _build_runner(settings, mon)
+                    try:
+                        for qname, tag in tags.items():
+                            q_out = (
+                                settings.machine_results_dir
+                                / f"test_{model_name}_{qname}_qlora_thinkoff_{template_id}.jsonl"
+                            )
+                            console.print(f"  Sweeping QLoRA GGUF {model_name} {qname} ({tag})...")
+                            await run_local_router_sweep(
+                                records=recs,  # type: ignore[arg-type]
+                                runner=runner,
+                                settings=settings,
+                                model_id=model_name,
+                                quant_level=qname,
+                                manifest_path=Path("configs/models_4gb.yaml"),
+                                prompts_path=Path("configs/prompts.yaml"),
+                                template_id=template_id,
+                                adaptation_mode="qlora",
+                                reasoning_effort=ReasoningEffort.OFF,
+                                output_path=q_out,
+                                monitor=mon,
+                                split_tag="test",
+                                model_tag_override=tag,
+                                warmup=True,
+                                cooldown_ms=150,
+                                batch_rest_every=40,
+                                batch_rest_s=6.0,
+                                max_gpu_temp_c=max_gpu_temp_c,
+                                resume_gpu_temp_c=68.0,
+                            )
+                            q_cnt, q_errs = validate_routing_jsonl(q_out)
+                            if q_errs or q_cnt != len(recs):
+                                raise RuntimeError(f"QLoRA GGUF validation failed: {q_errs[:5]}")
+                            console.print(f"    [green]Validated[/green] {q_out.name} ({q_cnt})")
+                            ollama_unload_model(tag, ollama_host=settings.ollama_host)
+                            ollama_remove_model(tag, ollama_host=settings.ollama_host)
+                    finally:
+                        await runner.aclose()
+                        mon.shutdown()
+
+                asyncio.run(_eval_gguf_quants(created, mid, list(test_recs)))
 
 
 def main() -> None:
