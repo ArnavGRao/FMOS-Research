@@ -795,6 +795,13 @@ def train_qlora_cmd(
                                 / f"test_{model_name}_{qname}_qlora_thinkoff_{template_id}.jsonl"
                             )
                             console.print(f"  Sweeping QLoRA GGUF {model_name} {qname} ({tag})...")
+
+                            def _q_cb(done: int, total: int, _pid: str) -> None:
+                                if done % 200 == 0 or done == total:
+                                    tc = mon.sample_temp_c()
+                                    ts = f" | GPU {tc:.0f}C" if tc is not None else ""
+                                    console.print(f"    progress: {done}/{total}{ts}")
+
                             await run_local_router_sweep(
                                 records=recs,  # type: ignore[arg-type]
                                 runner=runner,
@@ -816,6 +823,7 @@ def train_qlora_cmd(
                                 batch_rest_s=6.0,
                                 max_gpu_temp_c=max_gpu_temp_c,
                                 resume_gpu_temp_c=68.0,
+                                progress_callback=_q_cb,
                             )
                             q_cnt, q_errs = validate_routing_jsonl(q_out)
                             if q_errs or q_cnt != len(recs):

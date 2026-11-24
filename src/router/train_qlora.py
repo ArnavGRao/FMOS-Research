@@ -506,17 +506,27 @@ def export_qlora_to_ollama_quants(
     merged_fp16_dir: Path,
     ollama_host: str = "http://127.0.0.1:11434",
     target_quants: tuple[str, ...] = ("Q4_K_M", "Q3_K_M", "Q2_K"),
+    convert_script: Path = Path("scripts/llama_cpp_conv/convert_hf_to_gguf.py"),
     cleanup_fp16_after: bool = True,
 ) -> dict[str, str]:
-    """Merge LoRA adapter on CPU FP16 and import quantized models into Ollama (`-q`)."""
+    """Merge LoRA adapter on CPU FP16, convert to GGUF via llama-quantize, & import into Ollama."""
+    import sys
+
     import torch
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     spec = QLORA_CANDIDATES[model_id]
+    quant_bin, quant_env = find_llama_quantize_binary()
+    if quant_bin is None or not convert_script.exists():
+        print(
+            f"  Skipping GGUF export (quant_bin={quant_bin}, convert_script={convert_script.exists()})"
+        )
+        return {}
+
     base_model = AutoModelForCausalLM.from_pretrained(
         spec.hf_repo,
-        torch_dtype=torch.float16,
+        dtype=torch.float16,
         device_map="cpu",
         low_cpu_mem_usage=True,
     )
@@ -526,31 +536,74 @@ def export_qlora_to_ollama_quants(
     AutoTokenizer.from_pretrained(str(adapter_dir)).save_pretrained(str(merged_fp16_dir))
     del merged
     del base_model
+    gc.collect()
 
-    modelfile = merged_fp16_dir / "Modelfile"
-    modelfile.write_text(f"FROM {merged_fp16_dir.resolve()}\n", encoding="utf-8")
+    gguf_dir = merged_fp16_dir.parent / f"{model_id}_gguf"
+    gguf_dir.mkdir(parents=True, exist_ok=True)
+    fp16_gguf = gguf_dir / f"{model_id}-qlora-f16.gguf"
 
     env = dict(os.environ)
     env["OLLAMA_HOST"] = ollama_host
     created_tags: dict[str, str] = {}
     try:
+        conv_proc = subprocess.run(
+            [
+                sys.executable,
+                str(convert_script),
+                str(merged_fp16_dir),
+                "--outfile",
+                str(fp16_gguf),
+                "--outtype",
+                "f16",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if conv_proc.returncode != 0:
+            err = (conv_proc.stderr or conv_proc.stdout or "").strip()
+            print(f"  convert_hf_to_gguf failed for {model_id}: {err[-400:]}")
+            return {}
+
+        if cleanup_fp16_after:
+            shutil.rmtree(merged_fp16_dir, ignore_errors=True)
+
         for q in target_quants:
+            q_gguf = gguf_dir / f"{model_id}-qlora-{q.lower()}.gguf"
+            q_proc = subprocess.run(
+                [str(quant_bin), str(fp16_gguf), str(q_gguf), q],
+                env=quant_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if q_proc.returncode != 0:
+                err = (q_proc.stderr or q_proc.stdout or "").strip()
+                print(f"  llama-quantize {q} failed: {err[-300:]}")
+                continue
+
+            modelfile = gguf_dir / f"Modelfile.{q.lower()}"
+            modelfile.write_text(f"FROM {q_gguf.resolve()}\n", encoding="utf-8")
             tag = f"fmos-qlora-{model_id}:{q.lower()}"
-            proc = subprocess.run(
-                ["ollama", "create", tag, "-f", str(modelfile), "-q", q],
+            c_proc = subprocess.run(
+                ["ollama", "create", tag, "-f", str(modelfile)],
                 env=env,
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            if proc.returncode == 0:
+            if c_proc.returncode == 0:
                 created_tags[q] = tag
             else:
-                err_msg = (proc.stderr or proc.stdout or "").strip()
-                print(f"  ollama create {tag} (-q {q}) failed: {err_msg[:300]}")
+                err = (c_proc.stderr or c_proc.stdout or "").strip()
+                print(f"  ollama create {tag} failed: {err[-300:]}")
+            q_gguf.unlink(missing_ok=True)
+            modelfile.unlink(missing_ok=True)
     finally:
+        fp16_gguf.unlink(missing_ok=True)
         if cleanup_fp16_after:
             shutil.rmtree(merged_fp16_dir, ignore_errors=True)
+            shutil.rmtree(gguf_dir, ignore_errors=True)
     return created_tags
 
 
