@@ -31,6 +31,7 @@ from src.router.runner import (
     run_local_router_sweep,
     run_model_smoke_test,
 )
+from src.router.select_templates import write_locked_templates
 
 cli = typer.Typer(
     name="fmos-router",
@@ -429,6 +430,239 @@ def status(
     console.print(
         f"[bold]Completed files:[/bold] {len(files)} / {total_expected} Phase 1 calibration files."
     )
+
+
+@cli.command("select-templates")
+def select_templates_cmd(
+    results_dir: Annotated[Path, typer.Option()] = Path("results/raw/rtx3050_4gb"),
+    ground_truth: Annotated[
+        Path | None,
+        typer.Option(help="Partner B primary ground_truth_qwen3.5_9b.jsonl (Mid-Fork Sync)."),
+    ] = None,
+    output_path: Annotated[Path, typer.Option()] = Path("configs/locked_templates.json"),
+) -> None:
+    """Partner A Step 4: Score Phase 1 Calibration runs and lock winning Zero-Shot & Few-Shot."""
+    report = write_locked_templates(
+        results_dir=results_dir,
+        ground_truth_jsonl=ground_truth,
+        output_path=output_path,
+    )
+    console.print(f"[bold green]Wrote template selection report:[/bold green] {output_path}")
+    console.print(f"  Ground truth: {report['ground_truth_source']}")
+    console.print(f"  Scored calibration files: {report['scored_calibration_files']}")
+    console.print(f"  Winning templates: {report['winning_templates']}")
+
+
+@cli.command("test-eval")
+def test_eval(
+    locked_templates_path: Annotated[Path, typer.Option()] = Path("configs/locked_templates.json"),
+    models: Annotated[str, typer.Option(help="Comma-separated model IDs or 'all'.")] = "all",
+    quants: Annotated[str, typer.Option(help="Comma-separated quants or 'all'.")] = "all",
+    modes: Annotated[str, typer.Option()] = "zero_shot,few_shot",
+    reasoning: Annotated[str, typer.Option()] = "all",
+    pull: Annotated[bool, typer.Option()] = True,
+    cleanup: Annotated[bool, typer.Option()] = True,
+    cooldown_ms: Annotated[int, typer.Option()] = 150,
+    batch_rest_every: Annotated[int, typer.Option()] = 40,
+    batch_rest_s: Annotated[float, typer.Option()] = 6.0,
+    sweep_cooldown_s: Annotated[float, typer.Option()] = 15.0,
+    max_gpu_temp_c: Annotated[float, typer.Option()] = 75.0,
+    resume_gpu_temp_c: Annotated[float, typer.Option()] = 68.0,
+    manifest_path: Annotated[Path, typer.Option()] = Path("configs/models_4gb.yaml"),
+    prompts_path: Annotated[Path, typer.Option()] = Path("configs/prompts.yaml"),
+    locked_test_path: Annotated[Path, typer.Option()] = Path("data/locked_test_945.jsonl"),
+) -> None:
+    """Partner A Step 4 (Phase 2): Evaluate locked winning templates on 945-prompt Locked Test."""
+    if not locked_templates_path.exists():
+        console.print(
+            f"[bold red]Missing {locked_templates_path}:[/bold red] Wait for Partner B's Mid-Fork "
+            "Sync PR and run `python -m src.router select-templates --ground-truth ...` first."
+        )
+        raise typer.Exit(code=1)
+    lock_info = json.loads(locked_templates_path.read_text(encoding="utf-8"))
+    if not lock_info.get("is_final_midfork_locked"):
+        console.print(
+            "[bold red]Refusing Phase 2 Test eval:[/bold red] locked_templates.json was scored "
+            "without Partner B's Tier-2 ground-truth file."
+        )
+        raise typer.Exit(code=1)
+
+    winners: dict[str, str] = lock_info["winning_templates"]
+    settings = LocalHarnessSettings()
+    manifest = load_router_manifest(manifest_path)
+    test_records = read_dataset_jsonl(locked_test_path)
+    model_filter = _parse_csv(models)
+    quant_filter = _parse_csv(quants)
+    mode_list: list[Literal["zero_shot", "few_shot"]] = [
+        m  # type: ignore[misc]
+        for m in (_parse_csv(modes) or ["zero_shot", "few_shot"])
+        if m in winners
+    ]
+
+    async def _run() -> None:
+        mon = HardwareMonitor(
+            gpu_index=settings.fmos_gpu_index,
+            poll_interval_ms=settings.fmos_vram_poll_interval_ms,
+        )
+        runner = _build_runner(settings, mon)
+        try:
+            for model in manifest.models:
+                if model_filter and model.model_id not in model_filter:
+                    continue
+                allowed_efforts = [ReasoningEffort(e) for e in model.reasoning_modes]
+                efforts = (
+                    [e for e in allowed_efforts if e.value == reasoning]
+                    if reasoning in {"off", "low"}
+                    else allowed_efforts
+                )
+                for qname in model.quantizations:
+                    if quant_filter and qname not in quant_filter:
+                        continue
+                    src = resolve_ollama_source(model.model_id, qname)
+                    pending_jobs: list[
+                        tuple[ReasoningEffort, Literal["zero_shot", "few_shot"], str, Path]
+                    ] = []
+                    for effort in efforts:
+                        for mode in mode_list:
+                            tmpl = winners[mode]
+                            suffix = format_mode_suffix(mode, effort)
+                            out_file = (
+                                settings.machine_results_dir
+                                / f"test_{model.model_id}_{qname}_{suffix}_{tmpl}.jsonl"
+                            )
+                            if out_file.exists():
+                                cnt, errs = validate_routing_jsonl(out_file)
+                                if cnt == len(test_records) and not errs:
+                                    continue
+                            pending_jobs.append((effort, mode, tmpl, out_file))
+                    if not pending_jobs:
+                        continue
+
+                    active_tag: str | None = None
+                    if settings.fmos_local_backend == "ollama":
+                        active_tag = (
+                            ollama_pull_model(
+                                src.ollama_ref, ollama_host=settings.ollama_host, source=src
+                            )
+                            if pull
+                            else ensure_text_only_ollama_model(
+                                src, ollama_host=settings.ollama_host
+                            )
+                        )
+                    for idx, (effort, mode, tmpl, out_file) in enumerate(pending_jobs, start=1):
+                        console.print(
+                            f"  [Test {idx}/{len(pending_jobs)}] {model.model_id} {qname} "
+                            f"{mode}/{effort.value}/{tmpl} -> {out_file.name}"
+                        )
+                        await run_local_router_sweep(
+                            records=test_records,
+                            runner=runner,
+                            settings=settings,
+                            model_id=model.model_id,
+                            quant_level=qname,
+                            manifest_path=manifest_path,
+                            prompts_path=prompts_path,
+                            template_id=tmpl,
+                            adaptation_mode=mode,
+                            reasoning_effort=effort,
+                            output_path=out_file,
+                            monitor=mon,
+                            split_tag="test",
+                            model_tag_override=active_tag,
+                            warmup=(idx == 1),
+                            cooldown_ms=cooldown_ms,
+                            batch_rest_every=batch_rest_every,
+                            batch_rest_s=batch_rest_s,
+                            max_gpu_temp_c=max_gpu_temp_c,
+                            resume_gpu_temp_c=resume_gpu_temp_c,
+                        )
+                        cnt, errs = validate_routing_jsonl(out_file)
+                        if errs or cnt != len(test_records):
+                            console.print(
+                                f"[red]Validation failed on {out_file.name}: {errs[:5]}[/red]"
+                            )
+                            raise typer.Exit(code=1)
+                        if sweep_cooldown_s > 0:
+                            await asyncio.sleep(sweep_cooldown_s)
+
+                    if settings.fmos_local_backend == "ollama" and active_tag:
+                        ollama_unload_model(active_tag, ollama_host=settings.ollama_host)
+                        if cleanup and not model.is_cross_gpu_anchor:
+                            ollama_remove_model(active_tag, ollama_host=settings.ollama_host)
+        finally:
+            await runner.aclose()
+            mon.shutdown()
+
+    asyncio.run(_run())
+
+
+@cli.command("anchor")
+def run_anchor(
+    template_id: Annotated[
+        str, typer.Option(help="Locked winning prompt template ID (e.g. v1_concise).")
+    ] = "v1_concise",
+    adaptation_mode: Annotated[Literal["zero_shot", "few_shot"], typer.Option()] = "zero_shot",
+    pull: Annotated[bool, typer.Option()] = True,
+    anchor_path: Annotated[Path, typer.Option()] = Path("data/anchor_100.jsonl"),
+    manifest_path: Annotated[Path, typer.Option()] = Path("configs/models_4gb.yaml"),
+    prompts_path: Annotated[Path, typer.Option()] = Path("configs/prompts.yaml"),
+) -> None:
+    """Partner A Step 6 (Phase 3): Run 100-prompt Phi-4-mini-instruct Q4_K_M Cross-GPU Anchor."""
+    settings = LocalHarnessSettings()
+    anchor_recs = read_dataset_jsonl(anchor_path)
+    src = resolve_ollama_source("phi-4-mini-instruct", "Q4_K_M")
+
+    async def _run() -> None:
+        mon = HardwareMonitor(
+            gpu_index=settings.fmos_gpu_index,
+            poll_interval_ms=settings.fmos_vram_poll_interval_ms,
+        )
+        runner = _build_runner(settings, mon)
+        try:
+            active_tag: str | None = None
+            if settings.fmos_local_backend == "ollama":
+                active_tag = (
+                    ollama_pull_model(src.ollama_ref, ollama_host=settings.ollama_host, source=src)
+                    if pull
+                    else ensure_text_only_ollama_model(src, ollama_host=settings.ollama_host)
+                )
+            out_file = (
+                settings.machine_results_dir
+                / f"anchor_phi-4-mini-instruct_Q4_K_M_{adaptation_mode}_{template_id}.jsonl"
+            )
+            await run_local_router_sweep(
+                records=anchor_recs,
+                runner=runner,
+                settings=settings,
+                model_id="phi-4-mini-instruct",
+                quant_level="Q4_K_M",
+                manifest_path=manifest_path,
+                prompts_path=prompts_path,
+                template_id=template_id,
+                adaptation_mode=adaptation_mode,
+                reasoning_effort=ReasoningEffort.OFF,
+                output_path=out_file,
+                monitor=mon,
+                split_tag="anchor",
+                model_tag_override=active_tag,
+                warmup=True,
+                cooldown_ms=100,
+                max_gpu_temp_c=75.0,
+                resume_gpu_temp_c=68.0,
+            )
+            cnt, errs = validate_routing_jsonl(out_file)
+            if errs or cnt != len(anchor_recs):
+                console.print(f"[red]Anchor validation failed:[/red] rows={cnt}, errs={errs}")
+                raise typer.Exit(code=1)
+            console.print(
+                f"[bold green]Phase 3 Cross-GPU Anchor COMPLETE:[/bold green] {out_file} "
+                f"({cnt} rows, 0 errors)"
+            )
+        finally:
+            await runner.aclose()
+            mon.shutdown()
+
+    asyncio.run(_run())
 
 
 def main() -> None:
