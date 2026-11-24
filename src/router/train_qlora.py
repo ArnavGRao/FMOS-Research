@@ -12,6 +12,7 @@ Implements Section 2.2 Mode B (Page 7) & Subsection 6.4 Step 5 (Page 18):
 
 from __future__ import annotations
 
+import gc
 import json
 import os
 import shutil
@@ -195,7 +196,10 @@ def train_4class_qlora(
     rendered = [
         {
             "prompt_id": ex["prompt_id"],
-            "text": _render_chat_text(tokenizer, ex["messages"], add_generation_prompt=False),
+            "prompt": _render_chat_text(
+                tokenizer, ex["messages"][:-1], add_generation_prompt=True
+            ),
+            "completion": str(ex["messages"][-1]["content"]) + (tokenizer.eos_token or ""),
         }
         for ex in examples
     ]
@@ -262,7 +266,7 @@ def train_4class_qlora(
         bf16=use_bf16,
         fp16=not use_bf16,
         max_length=min(spec.max_seq_len, 1536),
-        dataset_text_field="text",
+        completion_only_loss=True,
         seed=seed,
         logging_steps=10,
         save_strategy="epoch",
@@ -271,6 +275,7 @@ def train_4class_qlora(
     )
 
     ds = HFDataset.from_list(rendered)
+    trainer: Any = None
     try:
         trainer = SFTTrainer(
             model=model,
@@ -287,8 +292,10 @@ def train_4class_qlora(
         train_mon.shutdown()
         for ckpt in adapter_dir.glob("checkpoint-*"):
             shutil.rmtree(ckpt, ignore_errors=True)
+        del trainer
+        del model
+        gc.collect()
         if torch.cuda.is_available():
-            del model
             torch.cuda.empty_cache()
 
     return adapter_dir / "final"
@@ -332,11 +339,13 @@ def evaluate_qlora_peft_on_test(
     if not pending:
         return out_path
 
+    use_bf16 = bool(torch.cuda.is_available() and torch.cuda.is_bf16_supported())
+    compute_dtype = torch.bfloat16 if use_bf16 else torch.float16
     bnb_config = BitsAndBytesConfig(
         load_in_4bit=True,
         bnb_4bit_quant_type="nf4",
         bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.float16,
+        bnb_4bit_compute_dtype=compute_dtype,
     )
     tokenizer = AutoTokenizer.from_pretrained(str(adapter_dir))
     if tokenizer.pad_token is None:
@@ -346,7 +355,7 @@ def evaluate_qlora_peft_on_test(
         spec.hf_repo,
         quantization_config=bnb_config,
         device_map={"": 0},
-        torch_dtype=torch.float16,
+        dtype=compute_dtype,
     )
     model = PeftModel.from_pretrained(base, str(adapter_dir))
     model.eval()
@@ -429,7 +438,10 @@ def evaluate_qlora_peft_on_test(
                 except Exception:
                     pass
                 if parsed is None:
-                    parsed = parse_4class_label(raw_txt)
+                    try:
+                        parsed = parse_4class_label(raw_txt)
+                    except ValueError:
+                        parsed = None
                 if parsed is None:
                     parsed = Label4Class.SLOW_MODEL_TRAP
                     parse_err = f"unparseable_qlora_output:{raw_txt[:80]}"
@@ -468,15 +480,20 @@ def evaluate_qlora_peft_on_test(
                 )
                 fh.write(log_rec.model_dump_json() + "\n")
                 fh.flush()
+                if idx % 100 == 0 or idx == len(pending):
+                    t_c = mon.sample_temp_c()
+                    t_s = f" | GPU {t_c:.0f}C" if t_c is not None else ""
+                    print(f"    QLoRA NF4 progress: {len(done_ids) + idx}/{len(test_recs)}{t_s}")
                 if idx % 50 == 0:
                     time.sleep(3.0)
                 else:
                     time.sleep(0.05)
     finally:
         mon.shutdown()
+        del model
+        del base
+        gc.collect()
         if torch.cuda.is_available():
-            del model
-            del base
             torch.cuda.empty_cache()
 
     return out_path
@@ -528,6 +545,9 @@ def export_qlora_to_ollama_quants(
             )
             if proc.returncode == 0:
                 created_tags[q] = tag
+            else:
+                err_msg = (proc.stderr or proc.stdout or "").strip()
+                print(f"  ollama create {tag} (-q {q}) failed: {err_msg[:300]}")
     finally:
         if cleanup_fp16_after:
             shutil.rmtree(merged_fp16_dir, ignore_errors=True)

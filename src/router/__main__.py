@@ -734,13 +734,22 @@ def train_qlora_cmd(
     settings = LocalHarnessSettings()
     selected = _parse_csv(models) or list(QLORA_CANDIDATES.keys())
     for mid in selected:
-        console.print(f"[bold cyan]Training 4-bit QLoRA adapter:[/bold cyan] {mid} ({template_id})")
-        adapter_dir = train_4class_qlora(
-            model_id=mid,
-            primary_ground_truth_jsonl=ground_truth,
-            template_id=template_id,
-            max_gpu_temp_c=max_gpu_temp_c,
-        )
+        existing_adapter = Path("models/qlora") / f"{mid}_adapter" / "final"
+        if (existing_adapter / "adapter_model.safetensors").exists():
+            console.print(
+                f"[green]Reusing existing QLoRA adapter:[/green] {existing_adapter}"
+            )
+            adapter_dir = existing_adapter
+        else:
+            console.print(
+                f"[bold cyan]Training 4-bit QLoRA adapter:[/bold cyan] {mid} ({template_id})"
+            )
+            adapter_dir = train_4class_qlora(
+                model_id=mid,
+                primary_ground_truth_jsonl=ground_truth,
+                template_id=template_id,
+                max_gpu_temp_c=max_gpu_temp_c,
+            )
         console.print(
             f"[green]Adapter saved:[/green] {adapter_dir}. Running 945-prompt NF4 Test..."
         )
