@@ -178,11 +178,14 @@ def train_4class_qlora(
         template_id=template_id,
     )
 
+    use_bf16 = bool(torch.cuda.is_available() and torch.cuda.is_bf16_supported())
+    compute_dtype = torch.bfloat16 if use_bf16 else torch.float16
+
     bnb_config = BitsAndBytesConfig(
         load_in_4bit=True,
         bnb_4bit_quant_type="nf4",
         bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.float16,
+        bnb_4bit_compute_dtype=compute_dtype,
     )
 
     tokenizer = AutoTokenizer.from_pretrained(spec.hf_repo)
@@ -201,7 +204,7 @@ def train_4class_qlora(
         spec.hf_repo,
         quantization_config=bnb_config,
         device_map={"": 0},
-        torch_dtype=torch.float16,
+        dtype=compute_dtype,
     )
     model.config.use_cache = False
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
@@ -256,7 +259,8 @@ def train_4class_qlora(
         learning_rate=spec.learning_rate,
         lr_scheduler_type="cosine",
         warmup_steps=0.1,
-        fp16=True,
+        bf16=use_bf16,
+        fp16=not use_bf16,
         max_length=min(spec.max_seq_len, 1536),
         dataset_text_field="text",
         seed=seed,

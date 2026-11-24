@@ -56,8 +56,8 @@ ENCODER_SPECS: dict[str, EncoderSpec] = {
         model_id="deberta-v3-small",
         hf_repo="microsoft/deberta-v3-small",
         max_seq_len=512,
-        batch_size=8,
-        grad_accum=2,
+        batch_size=2,
+        grad_accum=8,
         learning_rate=3e-5,
         epochs=6,
     ),
@@ -155,13 +155,16 @@ def train_and_evaluate_encoder(
         num_labels=4,
         id2label={i: lbl.value for i, lbl in ID_TO_LABEL.items()},
         label2id={lbl.value: i for lbl, i in LABEL_TO_ID.items()},
+        dtype=torch.float32,
     )
-    if spec.max_seq_len > 512 and hasattr(model, "gradient_checkpointing_enable"):
+    if hasattr(model, "gradient_checkpointing_enable"):
         model.gradient_checkpointing_enable()
 
     save_dir = checkpoint_dir / encoder_id
     save_dir.mkdir(parents=True, exist_ok=True)
-    use_fp16 = torch.cuda.is_available()
+    use_cuda = torch.cuda.is_available()
+    use_bf16 = bool(use_cuda and torch.cuda.is_bf16_supported())
+    use_fp16 = bool(use_cuda and not use_bf16)
 
     train_mon = HardwareMonitor(gpu_index=0, poll_interval_ms=50)
 
@@ -187,11 +190,13 @@ def train_and_evaluate_encoder(
         output_dir=str(save_dir),
         num_train_epochs=spec.epochs,
         per_device_train_batch_size=spec.batch_size,
-        per_device_eval_batch_size=spec.batch_size,
+        per_device_eval_batch_size=1,
         gradient_accumulation_steps=spec.grad_accum,
+        optim="paged_adamw_8bit" if use_cuda else "adamw_torch",
         learning_rate=spec.learning_rate,
         weight_decay=0.01,
         warmup_steps=0.1,
+        bf16=use_bf16,
         fp16=use_fp16,
         eval_strategy="epoch",
         save_strategy="epoch",
@@ -223,7 +228,7 @@ def train_and_evaluate_encoder(
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     model.to(device)
     model.eval()
-    if use_fp16:
+    if use_cuda:
         model.half()
 
     out_path = output_jsonl or Path(f"results/raw/rtx3050_4gb/{encoder_id}_FP16_encoder_test.jsonl")

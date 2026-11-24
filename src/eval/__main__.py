@@ -9,6 +9,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from src.eval.plots import generate_all_phase4_figures
 from src.eval.report import generate_unified_eval_report
 
 cli = typer.Typer(
@@ -74,6 +75,18 @@ def summarize(
     console.print(
         f"[bold]Pareto (Latency vs F1):[/bold] {summary['pareto_frontier_latency_vs_f1'][:8]}"
     )
+
+
+@cli.command("plot")
+def plot_cmd(
+    eval_dir: Annotated[Path, typer.Option()] = Path("results/eval"),
+    tag: Annotated[str, typer.Option()] = "ground_truth_qwen3.5_9b",
+) -> None:
+    """Generate all 5 Phase 4 publication PNG charts from a summarized eval bundle."""
+    outputs = generate_all_phase4_figures(eval_dir=eval_dir, tag=tag)
+    console.print(f"[bold green]Generated {len(outputs)} figure(s):[/bold green]")
+    for p in outputs:
+        console.print(f"  - {p}")
 
 
 def main() -> None:
