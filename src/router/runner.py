@@ -16,7 +16,6 @@ import json
 from pathlib import Path
 from typing import Any, Literal
 
-import aiofiles
 
 from src.harness.config import LocalHarnessSettings
 from src.harness.manifests import load_prompts_config, load_router_manifest
@@ -167,7 +166,7 @@ async def run_local_router_sweep(
         else None
     )
 
-    async with aiofiles.open(out_path, mode="a", encoding="utf-8") as fh:
+    with out_path.open(mode="a", encoding="utf-8") as fh:
         for rec in records:
             dedup_key = f"{rec.prompt_id}:{template_id}:{adaptation_mode}:{reasoning_effort.value}"
             if dedup_key in done_keys:
@@ -246,8 +245,8 @@ async def run_local_router_sweep(
                 thought_trace=res.thought_trace[:1000],
                 extra={"parse_error": parse_error} if parse_error else {},
             )
-            await fh.write(log_rec.model_dump_json() + "\n")
-            await fh.flush()
+            fh.write(log_rec.model_dump_json() + "\n")
+            fh.flush()
             done_keys.add(dedup_key)
 
     return out_path

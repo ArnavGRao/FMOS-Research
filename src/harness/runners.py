@@ -261,7 +261,7 @@ class OllamaLocalRunner:
         self._verified_models: set[str] = set()
         self._owns_client = http_client is None
         self._client = http_client or httpx.AsyncClient(
-            base_url=settings.ollama_host.rstrip("/"),
+            base_url=settings.ollama_endpoint,
             timeout=httpx.Timeout(settings.fmos_request_timeout_s),
         )
 
@@ -285,8 +285,8 @@ class OllamaLocalRunner:
         chat_template_kwargs: dict[str, Any] | None = None,
     ) -> LocalInferenceResult:
         num_predict = max_tokens
-        if reasoning_effort == ReasoningEffort.LOW and thinking_budget_tokens > 0:
-            num_predict = max(max_tokens, thinking_budget_tokens + 32)
+        if reasoning_effort == ReasoningEffort.LOW:
+            num_predict = max_tokens + max(thinking_budget_tokens, 128)
 
         payload: dict[str, Any] = {
             "model": model_tag,
@@ -327,7 +327,7 @@ class OllamaLocalRunner:
         offload_info: dict[str, Any] = {}
         if self.verify_gpu_offload and model_tag not in self._verified_models:
             offload_info = await verify_ollama_100pct_gpu(
-                self.settings.ollama_host,
+                self.settings.ollama_endpoint,
                 model_tag,
                 http_client=self._client,
             )

@@ -16,7 +16,11 @@ from src.harness.manifests import (
     load_router_manifest,
     validate_configs_bundle,
 )
-from src.harness.validator import validate_locked_dataset, validate_routing_jsonl
+from src.harness.validator import (
+    validate_locked_dataset,
+    validate_replay_jsonl,
+    validate_routing_jsonl,
+)
 from src.harness.vram import HardwareMonitor, preflight_vram_check, write_hardware_profile
 
 cli = typer.Typer(
@@ -170,7 +174,10 @@ def validate(
     total_rows = 0
     run_errors: list[str] = []
     for rf in run_files:
-        cnt, r_errs = validate_routing_jsonl(rf)
+        if rf.name.startswith("fastpath_"):
+            cnt, r_errs = validate_replay_jsonl(rf)
+        else:
+            cnt, r_errs = validate_routing_jsonl(rf)
         total_rows += cnt
         run_errors.extend(r_errs)
 
