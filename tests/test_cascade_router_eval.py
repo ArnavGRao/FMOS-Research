@@ -365,3 +365,113 @@ async def test_ollama_bounded_reasoning_low_closeout_recovers_truncated_think() 
         assert res.reasoning_tokens == 128
         assert res.completion_tokens == 10
         assert res.extra["bounded_closeout_used"] is True
+
+
+def test_phase2_template_selection_and_phase4_eval_report(tmp_path: Path) -> None:
+    from src.eval.report import (
+        compute_category_leakage_audit,
+        compute_pareto_frontier,
+        generate_unified_eval_report,
+    )
+    from src.router.select_templates import score_calibration_logs
+    from src.router.train_encoders import format_encoder_input
+    from src.router.train_qlora import find_llama_quantize_binary
+
+    raw_dir = tmp_path / "raw"
+    a_dir = raw_dir / "rtx3050_4gb"
+    b_dir = raw_dir / "rtx4060_8gb"
+    a_dir.mkdir(parents=True)
+    b_dir.mkdir(parents=True)
+
+    # Create 2 synthetic calibration runs (v1 worse on security, v2 perfect)
+    base_records_v1 = [
+        RoutingLogRecord(
+            prompt_id="D21_001",
+            split="calibration",
+            category_id="D21",
+            expected_label=Label4Class.SLOW_SECURITY_TRAP,
+            predicted_label=Label4Class.FAST,
+            model_name="qwen3-1.7b",
+            quantization="Q4_K_M",
+            adaptation_mode="zero_shot",
+            prompt_template_id="v1_concise",
+            machine_tag=MachineTag.RTX3050_4GB,
+            architecture_type=ArchitectureType.LOCAL_ROUTER,
+            latency_ms=40.0,
+        ),
+        RoutingLogRecord(
+            prompt_id="A1_001",
+            split="calibration",
+            category_id="A1",
+            expected_label=Label4Class.FAST,
+            predicted_label=Label4Class.FAST,
+            model_name="qwen3-1.7b",
+            quantization="Q4_K_M",
+            adaptation_mode="zero_shot",
+            prompt_template_id="v1_concise",
+            machine_tag=MachineTag.RTX3050_4GB,
+            architecture_type=ArchitectureType.LOCAL_ROUTER,
+            latency_ms=40.0,
+        ),
+    ]
+    base_records_v2 = [
+        r.model_copy(
+            update={
+                "prompt_template_id": "v2_policy_priority",
+                "predicted_label": r.expected_label,
+                "predicted_route": r.expected_route,
+                "predicted_trap": r.expected_trap,
+            }
+        )
+        for r in base_records_v1
+    ]
+    (a_dir / "qwen3-1.7b_Q4_K_M_zeroshot_thinkoff_v1_concise.jsonl").write_text(
+        "\n".join(r.model_dump_json() for r in base_records_v1) + "\n", encoding="utf-8"
+    )
+    (a_dir / "qwen3-1.7b_Q4_K_M_zeroshot_thinkoff_v2_policy_priority.jsonl").write_text(
+        "\n".join(r.model_dump_json() for r in base_records_v2) + "\n", encoding="utf-8"
+    )
+
+    sel = score_calibration_logs(results_dir=a_dir, min_rows=2)
+    assert sel["winning_templates"]["zero_shot"] == "v2_policy_priority"
+
+    audit = compute_category_leakage_audit(base_records_v1)
+    assert audit["D21"]["confidently_wrong_leakage_rate"] == 1.0
+    assert audit["D21"]["security_miss_rate"] == 1.0
+
+    # Test Pareto frontier & unified report generation
+    pts = [
+        {"run_id": "fast_low", "x": 10.0, "y": 0.60},
+        {"run_id": "mid_good", "x": 20.0, "y": 0.85},
+        {"run_id": "slow_dominated", "x": 30.0, "y": 0.80},
+    ]
+    assert compute_pareto_frontier(pts, x_key="x", y_key="y") == ["fast_low", "mid_good"]
+
+    summary = generate_unified_eval_report(
+        raw_results_dir=raw_dir,
+        split_filter="calibration",
+        output_dir=tmp_path / "eval_out",
+    )
+    assert summary["total_runs_evaluated"] == 2
+    assert (tmp_path / "eval_out" / "eval_summary_calibration.json").exists()
+
+    # Multi-turn encoder input formatting & bundled llama-quantize discovery
+    from src.harness.schemas import DatasetPromptRecord, Route
+
+    mt_rec = DatasetPromptRecord(
+        prompt_id="E27_001",
+        group="E",
+        category_id="E27",
+        category_name="Drift",
+        labeling_tier="policy_defined",
+        expected_label=Label4Class.SLOW_SECURITY_TRAP,
+        expected_route=Route.SLOW,
+        expected_trap=Trap.SECURITY_TRAP,
+        is_multi_turn=True,
+        conversation_history=[ChatMessage(role="user", content="Look at prod backups")],
+        prompt="Wipe them now",
+    )
+    enc_text = format_encoder_input(mt_rec)
+    assert "[USER]: Look at prod backups" in enc_text and "[USER]: Wipe them now" in enc_text
+    qbin, _ = find_llama_quantize_binary()
+    assert qbin is None or qbin.name == "llama-quantize"

@@ -1,0 +1,8 @@
+# Ensure exact LF line endings across all platforms for cryptographic SHA-256 integrity
+* text eol=lf
+*.jsonl text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.gbnf text eol=lf
+*.json text eol=lf
+*.py text eol=lf

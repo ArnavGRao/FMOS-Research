@@ -1,0 +1,39 @@
+{
+  "machine_tag": "rtx4060_8gb",
+  "partner": "Partner B",
+  "hostname": "Aniket",
+  "os_platform": "Windows 11 (AMD64)",
+  "python_version": "3.14.6",
+  "cpu_model": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "cpu_cores_logical": 20,
+  "system_ram_gb": 15.64,
+  "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "gpu_driver_version": "621.01",
+  "gpu_total_vram_mb": 8188.0,
+  "gpu_free_vram_mb": 7956.0,
+  "gpu_usable_budget_mb": 7373,
+  "vram_monitor_backend": "pynvml",
+  "llama_cpp_release_tag": "b5369",
+  "llama_cpp_version": null,
+  "ollama_version": "client version is 0.40.16",
+  "text_only_no_mmproj": true,
+  "seed": 42,
+  "tier2_verification_seeds": [
+    101,
+    102,
+    103,
+    104,
+    105
+  ],
+  "cascade_replay_seeds": [
+    201,
+    202,
+    203,
+    204,
+    205
+  ],
+  "ctx_standard": 4096,
+  "ctx_c16": 8192,
+  "kv_cache_quant": "q8_0",
+  "captured_utc": "2026-11-23T14:00:31+00:00"
+}
