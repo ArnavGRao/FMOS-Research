@@ -20,7 +20,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-import aiofiles
 import httpx
 
 from src.harness.config import LocalHarnessSettings
@@ -464,7 +463,7 @@ async def run_local_router_sweep(
     completed = total - len(pending)
     since_rest = 0
 
-    async with aiofiles.open(out_path, mode="a", encoding="utf-8") as fh:
+    with out_path.open(mode="a", encoding="utf-8") as fh:
         for rec in pending:
             # All thermal/duty-cycle safeguards run strictly OUTSIDE timed inference
             await _wait_for_gpu_thermal_headroom(
@@ -563,8 +562,8 @@ async def run_local_router_sweep(
                 thought_trace=res.thought_trace[:1000],
                 extra=extra_meta,
             )
-            await fh.write(log_rec.model_dump_json() + "\n")
-            await fh.flush()
+            fh.write(log_rec.model_dump_json() + "\n")
+            fh.flush()
             done_keys.add(dedup_key)
             completed += 1
             since_rest += 1

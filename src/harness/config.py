@@ -58,6 +58,14 @@ class LocalHarnessSettings(BaseSettings):
     fmos_results_dir: Path = Field(default=Path("results/raw"))
 
     @property
+    def ollama_endpoint(self) -> str:
+        raw = self.ollama_host.strip()
+        if not raw.startswith(("http://", "https://")):
+            raw = f"http://{raw}"
+        raw = raw.replace("0.0.0.0", "127.0.0.1")
+        return raw.rstrip("/")
+
+    @property
     def machine_results_dir(self) -> Path:
         return self.fmos_results_dir / self.fmos_machine_tag
 

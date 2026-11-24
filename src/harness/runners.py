@@ -261,7 +261,7 @@ class OllamaLocalRunner:
         self._verified_models: set[str] = set()
         self._owns_client = http_client is None
         self._client = http_client or httpx.AsyncClient(
-            base_url=settings.ollama_host.rstrip("/"),
+            base_url=settings.ollama_endpoint,
             timeout=httpx.Timeout(settings.fmos_request_timeout_s),
         )
 
@@ -286,8 +286,9 @@ class OllamaLocalRunner:
     ) -> LocalInferenceResult:
         # Cap generation budget when reasoning=low to honor the 64-128 thinking-token cap
         num_predict = max_tokens
-        if reasoning_effort == ReasoningEffort.LOW and thinking_budget_tokens > 0:
-            num_predict = thinking_budget_tokens + 24
+        if reasoning_effort == ReasoningEffort.LOW:
+            budget = thinking_budget_tokens if thinking_budget_tokens > 0 else 128
+            num_predict = max(max_tokens, budget + 24)
 
         payload: dict[str, Any] = {
             "model": model_tag,
@@ -329,7 +330,7 @@ class OllamaLocalRunner:
         verify_key = f"{model_tag}@{context_window}"
         if self.verify_gpu_offload and verify_key not in self._verified_models:
             offload_info = await verify_ollama_100pct_gpu(
-                self.settings.ollama_host,
+                self.settings.ollama_endpoint,
                 model_tag,
                 http_client=self._client,
             )
