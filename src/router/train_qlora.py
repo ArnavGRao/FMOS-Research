@@ -211,7 +211,14 @@ def train_4class_qlora(
         dtype=compute_dtype,
     )
     model.config.use_cache = False
-    model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+    # Freeze 4-bit base weights & enable input grads without upcasting large vocab embeddings
+    # (e.g. Qwen3.5's 248k vocab table) from bf16 to fp32 inside 4 GB VRAM.
+    for param in model.parameters():
+        param.requires_grad = False
+    if hasattr(model, "enable_input_require_grads"):
+        model.enable_input_require_grads()
+    if hasattr(model, "gradient_checkpointing_enable"):
+        model.gradient_checkpointing_enable()
 
     lora_cfg = LoraConfig(
         r=spec.lora_r,
