@@ -87,7 +87,11 @@ def validate_routing_jsonl(
     return count, errors
 
 
-def validate_replay_jsonl(replay_path: Path) -> tuple[int, list[str]]:
+def validate_replay_jsonl(
+    replay_path: Path,
+    *,
+    reject_simulated: bool = False,
+) -> tuple[int, list[str]]:
     """Validate Partner B's 5-sample offline replay or Tier-2 verification JSONL file."""
     path = Path(replay_path)
     if not path.exists():
@@ -95,6 +99,7 @@ def validate_replay_jsonl(replay_path: Path) -> tuple[int, list[str]]:
 
     errors: list[str] = []
     count = 0
+    seen_ids: set[str] = set()
     with path.open("r", encoding="utf-8") as fh:
         for line_no, raw_line in enumerate(fh, start=1):
             line = raw_line.strip()
@@ -106,6 +111,9 @@ def validate_replay_jsonl(replay_path: Path) -> tuple[int, list[str]]:
             except Exception as exc:
                 errors.append(f"{path.name}:{line_no}: invalid replay record ({exc})")
                 continue
+            if rec.prompt_id in seen_ids:
+                errors.append(f"{path.name}:{line_no}: duplicate prompt_id {rec.prompt_id}")
+            seen_ids.add(rec.prompt_id)
             if len(rec.samples) != 5:
                 errors.append(
                     f"{path.name}:{line_no}: expected 5 samples for {rec.prompt_id}, "
@@ -123,6 +131,14 @@ def validate_replay_jsonl(replay_path: Path) -> tuple[int, list[str]]:
                         f"{path.name}:{line_no}: expected seeds {expected_seeds}, "
                         f"got {actual_seeds}"
                     )
+            if reject_simulated:
+                for sample in rec.samples:
+                    if sample.thought_trace.strip().lower().startswith("simulated "):
+                        errors.append(
+                            f"{path.name}:{line_no}: simulated placeholder trace detected "
+                            f"on {rec.prompt_id} (seed={sample.seed})"
+                        )
+                        break
             if not rec.text_only_no_mmproj:
                 errors.append(
                     f"{path.name}:{line_no}: text_only_no_mmproj must be true on {rec.prompt_id}"

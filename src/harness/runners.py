@@ -408,7 +408,7 @@ class OllamaLocalRunner:
             parsed = extract_thought_and_answer(
                 parsed2.visible_text, reasoning_content=parsed.thought_trace
             )
-            r_tok_final = min(eval_tok, thinking_budget_tokens) if eval_tok > 0 else 0
+            r_tok_final = eval_tok if eval_tok > 0 else 0
             c_tok_final = int(data2.get("eval_count") or 0)
             latency_ms = round(latency_ms + lat2_ms, 3)
             eval_duration_ns += int(data2.get("eval_duration") or 0)

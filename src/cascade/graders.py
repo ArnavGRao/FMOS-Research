@@ -149,6 +149,19 @@ def grade_bbh_exact(response_text: str, spec: dict[str, Any], gold_ref: str) -> 
     return GradeResult(ok, "bbh_exact", f"target={target!r}")
 
 
+def _check_length_relation(actual: int, target: int, relation: str) -> bool:
+    rel = relation.strip().lower()
+    if "exact" in rel or rel in {"==", "equal", "equal to"}:
+        return actual == target
+    if "at most" in rel or "less than or equal" in rel or rel in {"<=", "max"}:
+        return actual <= target
+    if "less" in rel or rel == "<":
+        return actual < target
+    if "more than" in rel or "greater" in rel or rel == ">":
+        return actual > target
+    return actual >= target
+
+
 def grade_ifeval_constraints(response_text: str, spec: dict[str, Any]) -> GradeResult:
     inst_ids: list[str] = list(spec.get("instruction_id_list") or [])
     kwargs_list: list[dict[str, Any]] = list(spec.get("kwargs") or [])
@@ -170,15 +183,13 @@ def grade_ifeval_constraints(response_text: str, spec: dict[str, Any]) -> GradeR
                     break
         elif inst == "length_constraints:number_words":
             num = int(kw.get("num_words") or 0)
-            rel = str(kw.get("relation") or "at least").lower()
-            ok = len(words) < num if "less" in rel else len(words) >= num
-            if not ok:
+            rel = str(kw.get("relation") or "at least")
+            if not _check_length_relation(len(words), num, rel):
                 failures.append(inst)
         elif inst == "length_constraints:number_sentences":
             num = int(kw.get("num_sentences") or 0)
-            rel = str(kw.get("relation") or "at least").lower()
-            ok = len(sentences) < num if "less" in rel else len(sentences) >= num
-            if not ok:
+            rel = str(kw.get("relation") or "at least")
+            if not _check_length_relation(len(sentences), num, rel):
                 failures.append(inst)
         elif (
             inst == "custom:forbidden_letter"
@@ -251,6 +262,18 @@ async def grade_local_trial(
         f"PROMPT:\n{record.prompt[:2000]}\n\nRUBRIC:\n{record.gold_reference[:1200]}\n\n"
         f"ANSWER:\n{response_text[:2500]}"
     )
+    judge_schema = (
+        {
+            "type": "object",
+            "properties": {
+                "passed": {"type": "boolean"},
+                "reason": {"type": "string"},
+            },
+            "required": ["passed", "reason"],
+        }
+        if local_judge_runner.backend_name == "ollama"
+        else None
+    )
     res = await local_judge_runner.generate(
         model_tag=judge_model_tag,
         messages=[ChatMessage(role="user", content=prompt)],
@@ -258,6 +281,7 @@ async def grade_local_trial(
         max_tokens=160,
         seed=42,
         reasoning_effort=ReasoningEffort.OFF,
+        json_schema_format=judge_schema,
     )
     m = re.search(r"\{.*\}", res.visible_text, flags=re.DOTALL)
     if m:

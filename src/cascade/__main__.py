@@ -15,15 +15,16 @@ from src.cascade.batch_runner import (
     run_tier2_verification_batch,
 )
 from src.eval.metrics import evaluate_routing_records
-from src.harness.config import get_settings
+from src.harness.config import LocalHarnessSettings, get_settings
 from src.harness.dataset import read_dataset_jsonl
-from src.harness.runners import OllamaLocalRunner
+from src.harness.runners import LlamaCppServerRunner, LocalInferenceRunner, OllamaLocalRunner
 from src.harness.schemas import ReasoningEffort, RoutingLogRecord
 from src.harness.validator import (
     validate_ground_truth_jsonl,
     validate_replay_jsonl,
     validate_routing_jsonl,
 )
+from src.harness.vram import HardwareMonitor
 
 cli = typer.Typer(
     name="fmos-cascade",
@@ -31,6 +32,21 @@ cli = typer.Typer(
     no_args_is_help=True,
 )
 console = Console()
+
+
+def _build_cascade_runner(
+    settings: LocalHarnessSettings,
+    monitor: HardwareMonitor,
+    *,
+    verify_gpu_offload: bool = True,
+) -> LocalInferenceRunner:
+    if settings.fmos_local_backend == "ollama":
+        return OllamaLocalRunner(
+            settings,
+            monitor=monitor,
+            verify_gpu_offload=verify_gpu_offload,
+        )
+    return LlamaCppServerRunner(settings, monitor=monitor)
 
 
 @cli.command("tier2-verification")
@@ -41,14 +57,19 @@ def tier2_verification(
     output_file: Annotated[Path | None, typer.Option()] = None,
     temperature: Annotated[float, typer.Option()] = 0.7,
     reasoning_effort: Annotated[str, typer.Option()] = "low",
+    verify_gpu_offload: Annotated[bool, typer.Option()] = True,
 ) -> None:
     """Run Tier-2 5-trial verification batch and build per-model ground truth."""
     settings = get_settings()
     records = read_dataset_jsonl(dataset_file)
-    runner = OllamaLocalRunner(settings, verify_gpu_offload=False)
     effort = ReasoningEffort.LOW if reasoning_effort.lower() == "low" else ReasoningEffort.OFF
 
     async def _run() -> Path:
+        mon = HardwareMonitor(
+            gpu_index=settings.fmos_gpu_index,
+            poll_interval_ms=settings.fmos_vram_poll_interval_ms,
+        )
+        runner = _build_cascade_runner(settings, mon, verify_gpu_offload=verify_gpu_offload)
         try:
             return await run_tier2_verification_batch(
                 records=records,
@@ -62,13 +83,16 @@ def tier2_verification(
             )
         finally:
             await runner.aclose()
+            mon.shutdown()
 
     out_path = asyncio.run(_run())
     cnt, errs = validate_ground_truth_jsonl(out_path)
     if errs:
         console.print(f"[bold red]Ground truth validation errors:[/bold red] {errs[:5]}")
         raise typer.Exit(code=1)
-    console.print(f"[bold green]Tier-2 ground truth locked ({cnt} records):[/bold green] {out_path}")
+    console.print(
+        f"[bold green]Tier-2 ground truth locked ({cnt} records):[/bold green] {out_path}"
+    )
 
 
 @cli.command("replay-batch")
@@ -79,14 +103,19 @@ def replay_batch(
     output_file: Annotated[Path | None, typer.Option()] = None,
     temperature: Annotated[float, typer.Option()] = 0.7,
     reasoning_effort: Annotated[str, typer.Option()] = "low",
+    verify_gpu_offload: Annotated[bool, typer.Option()] = True,
 ) -> None:
     """Run 5-sample offline replay batch across the dataset (seeds [201-205])."""
     settings = get_settings()
     records = read_dataset_jsonl(dataset_file)
-    runner = OllamaLocalRunner(settings, verify_gpu_offload=False)
     effort = ReasoningEffort.LOW if reasoning_effort.lower() == "low" else ReasoningEffort.OFF
 
     async def _run() -> Path:
+        mon = HardwareMonitor(
+            gpu_index=settings.fmos_gpu_index,
+            poll_interval_ms=settings.fmos_vram_poll_interval_ms,
+        )
+        runner = _build_cascade_runner(settings, mon, verify_gpu_offload=verify_gpu_offload)
         try:
             return await run_cascade_5sample_replay_batch(
                 records=records,
@@ -100,21 +129,30 @@ def replay_batch(
             )
         finally:
             await runner.aclose()
+            mon.shutdown()
 
     out_path = asyncio.run(_run())
     cnt, errs = validate_replay_jsonl(out_path)
     if errs:
         console.print(f"[bold red]Replay batch validation errors:[/bold red] {errs[:5]}")
         raise typer.Exit(code=1)
-    console.print(f"[bold green]Cascade 5-run replay batch locked ({cnt} records):[/bold green] {out_path}")
+    console.print(
+        f"[bold green]Cascade 5-run replay batch locked ({cnt} records):[/bold green] {out_path}"
+    )
 
 
 @cli.command("evaluate")
 def evaluate(
-    model_id: Annotated[str, typer.Option(help="Model ID.")] = "qwen3.5-9b",
+    model_id: Annotated[str, typer.Option(help="Canonical FMOS model ID.")] = "qwen3.5-9b",
+    model_tag: Annotated[
+        str | None,
+        typer.Option(help="Backend serving tag (e.g. qwen3.5:9b). Defaults to model_id."),
+    ] = None,
     model_quant: Annotated[str, typer.Option()] = "Q4_K_M",
+    dataset_file: Annotated[Path, typer.Option()] = Path("data/dataset_1350.jsonl"),
     replay_file: Annotated[Path | None, typer.Option()] = None,
     ground_truth_file: Annotated[Path | None, typer.Option()] = None,
+    verify_gpu_offload: Annotated[bool, typer.Option()] = True,
 ) -> None:
     """Run offline Cascade evaluation for k in {2, 3, 5} with 3-trap follow-up."""
     settings = get_settings()
@@ -124,9 +162,13 @@ def evaluate(
     gt = ground_truth_file or (
         settings.fmos_data_dir / "ground_truth" / f"ground_truth_{model_id}.jsonl"
     )
-    runner = OllamaLocalRunner(settings, verify_gpu_offload=False)
 
     async def _run() -> dict[int, Path]:
+        mon = HardwareMonitor(
+            gpu_index=settings.fmos_gpu_index,
+            poll_interval_ms=settings.fmos_vram_poll_interval_ms,
+        )
+        runner = _build_cascade_runner(settings, mon, verify_gpu_offload=verify_gpu_offload)
         try:
             return await run_offline_cascade_eval(
                 replay_path=rf,
@@ -134,22 +176,33 @@ def evaluate(
                 runner=runner,
                 settings=settings,
                 model_id=model_id,
+                runner_model_tag=model_tag,
                 model_quant=model_quant,
+                dataset_path=dataset_file,
             )
         finally:
             await runner.aclose()
+            mon.shutdown()
 
     out_paths = asyncio.run(_run())
     for k, p in out_paths.items():
         cnt, errs = validate_routing_jsonl(p)
         if errs:
-            console.print(f"[bold red]Evaluation validation errors for k={k}:[/bold red] {errs[:5]}")
+            console.print(
+                f"[bold red]Evaluation validation errors for k={k}:[/bold red] {errs[:5]}"
+            )
         else:
-            recs = [RoutingLogRecord.model_validate_json(l) for l in p.read_text("utf-8").splitlines() if l.strip()]
+            recs = [
+                RoutingLogRecord.model_validate_json(line)
+                for line in p.read_text("utf-8").splitlines()
+                if line.strip()
+            ]
             rep = evaluate_routing_records(recs)
             console.print(
-                f"[bold green]Cascade k={k}:[/bold green] 4-class acc={rep.exact_4class_accuracy:.2%}, "
-                f"F1={rep.exact_4class_macro_f1:.3f}, wasted_fast_tokens={rep.total_wasted_fast_tokens}, "
+                f"[bold green]Cascade k={k}:[/bold green] "
+                f"4-class acc={rep.exact_4class_accuracy:.2%}, "
+                f"F1={rep.macro_f1_4class:.3f}, "
+                f"wasted_fast_compute={rep.wasted_fast_compute_rate_pct:.2f}%, "
                 f"penalty U={rep.penalty_score_u:.3f}"
             )
 

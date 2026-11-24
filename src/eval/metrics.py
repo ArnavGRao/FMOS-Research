@@ -337,6 +337,7 @@ def evaluate_routing_records(
             "prompt": round((tot_prompt / n) * 1000.0, 1),
             "reasoning": round((tot_reason / n) * 1000.0, 1),
             "completion": round((tot_comp / n) * 1000.0, 1),
+            "total": round((tot_all_tokens / n) * 1000.0, 1),
         },
         wasted_fast_compute_rate_pct=round(wasted_pct, 2),
         raw_latency_ms={

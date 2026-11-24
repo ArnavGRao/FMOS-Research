@@ -360,24 +360,38 @@ async def verify_ollama_100pct_gpu(
 
     models = payload.get("models") or []
     target_norm = model_tag.strip().lower()
+    target_repo = target_norm.split(":", 1)[0]
+
+    matched_entry: dict[str, Any] | None = None
     for entry in models:
         name = str(entry.get("name") or entry.get("model") or "").strip().lower()
-        if name == target_norm or name.startswith(target_norm.split(":")[0]):
-            total_size = int(entry.get("size") or 0)
-            vram_size = int(entry.get("size_vram") or 0)
-            if total_size > 0 and vram_size < total_size:
-                pct_gpu = (vram_size / total_size) * 100.0
-                raise SilentCPUOffloadError(
-                    f"Silent CPU offload detected for Ollama model {model_tag!r}: only "
-                    f"{pct_gpu:.1f}% ({vram_size}/{total_size} bytes) is in GPU VRAM."
-                )
-            return {
-                "model": name,
-                "size_bytes": total_size,
-                "size_vram_bytes": vram_size,
-                "gpu_offload_pct": 100.0 if total_size > 0 else 0.0,
-                "cpu_offload_detected": False,
-            }
+        if name == target_norm or name == f"{target_norm}:latest":
+            matched_entry = entry
+            break
+    if matched_entry is None:
+        for entry in models:
+            name = str(entry.get("name") or entry.get("model") or "").strip().lower()
+            if name == target_repo or name.startswith(f"{target_repo}:"):
+                matched_entry = entry
+                break
+
+    if matched_entry is not None:
+        name = str(matched_entry.get("name") or matched_entry.get("model") or "").strip().lower()
+        total_size = int(matched_entry.get("size") or 0)
+        vram_size = int(matched_entry.get("size_vram") or 0)
+        if total_size > 0 and vram_size < total_size:
+            pct_gpu = (vram_size / total_size) * 100.0
+            raise SilentCPUOffloadError(
+                f"Silent CPU offload detected for Ollama model {model_tag!r}: only "
+                f"{pct_gpu:.1f}% ({vram_size}/{total_size} bytes) is in GPU VRAM."
+            )
+        return {
+            "model": name,
+            "size_bytes": total_size,
+            "size_vram_bytes": vram_size,
+            "gpu_offload_pct": 100.0 if total_size > 0 else 0.0,
+            "cpu_offload_detected": False,
+        }
     return {"model": model_tag, "found_in_ps": False, "cpu_offload_detected": False}
 
 

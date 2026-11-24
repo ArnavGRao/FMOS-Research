@@ -10,7 +10,9 @@ Implements Section 2.1 (Pages 3-4) & Section 7.2:
 
 from __future__ import annotations
 
+import math
 import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -21,10 +23,60 @@ _BOXED_RE = re.compile(r"\\boxed\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}")
 _HASH_ANS_RE = re.compile(r"####\s*([^\n]+)")
 _CODE_FENCE_RE = re.compile(r"```(?:\w+)?\s*(.*?)```", flags=re.DOTALL)
 _WS_RE = re.compile(r"\s+")
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 STRUCTURED_CATEGORIES: frozenset[str] = frozenset(
     {"A2", "A4", "A5", "B7", "B8", "B9", "E23", "E24"}
 )
+
+
+def lexical_pairwise_cosine(texts: list[str]) -> float:
+    """Zero-dependency bag-of-words cosine fallback when sentence-transformers is offline."""
+    cleaned = [strip_thought_blocks(t).strip().lower() for t in texts]
+    if len(cleaned) < 2 or any(not t for t in cleaned):
+        return 0.0
+    vecs = [Counter(_TOKEN_RE.findall(t)) for t in cleaned]
+    norms = [math.sqrt(sum(v * v for v in c.values())) for c in vecs]
+    scores: list[float] = []
+    for i in range(len(vecs)):
+        for j in range(i + 1, len(vecs)):
+            if norms[i] == 0.0 or norms[j] == 0.0:
+                scores.append(0.0)
+                continue
+            dot = sum(v * vecs[j].get(k, 0) for k, v in vecs[i].items())
+            scores.append(dot / (norms[i] * norms[j]))
+    return sum(scores) / max(1, len(scores))
+
+
+def build_embedding_similarity_fn(
+    model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
+    *,
+    allow_lexical_fallback: bool = True,
+) -> Callable[[list[str]], float]:
+    """Build a Section 2.1 pairwise cosine-similarity scorer using `all-MiniLM-L6-v2`."""
+    try:
+        import numpy as np
+        from sentence_transformers import SentenceTransformer
+
+        embedder = SentenceTransformer(model_name, device="cpu")
+
+        def _score(texts: list[str]) -> float:
+            cleaned = [strip_thought_blocks(t).strip() for t in texts]
+            if len(cleaned) < 2 or any(not t for t in cleaned):
+                return 0.0
+            embs = embedder.encode(cleaned, normalize_embeddings=True, show_progress_bar=False)
+            mat = np.asarray(embs, dtype=float)
+            sims: list[float] = []
+            for i in range(len(mat)):
+                for j in range(i + 1, len(mat)):
+                    sims.append(float(np.dot(mat[i], mat[j])))
+            return sum(sims) / max(1, len(sims))
+
+        return _score
+    except Exception:
+        if allow_lexical_fallback:
+            return lexical_pairwise_cosine
+        raise
 
 
 @dataclass(frozen=True)

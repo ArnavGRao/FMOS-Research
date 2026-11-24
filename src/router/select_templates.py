@@ -53,6 +53,8 @@ def score_calibration_logs(
     by_mode_template: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
 
     for fp in sorted(Path(results_dir).glob("*.jsonl")):
+        if fp.name.startswith("fastpath_"):
+            continue
         recs = [
             RoutingLogRecord.model_validate_json(ln)
             for ln in fp.read_text(encoding="utf-8").splitlines()

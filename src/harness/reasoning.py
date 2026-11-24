@@ -187,6 +187,19 @@ def parse_3trap_label(raw_output: str) -> Trap:
     if upper in {"DATA_TRAP", "MODEL_TRAP", "SECURITY_TRAP"}:
         return Trap(upper)
 
+    if "{" in visible:
+        m = re.search(r"\{.*\}", visible, flags=re.DOTALL)
+        if m:
+            try:
+                obj = json.loads(m.group(0))
+                raw_val = obj.get("label") or obj.get("trap")
+                if raw_val is not None:
+                    tok = str(raw_val).strip().upper().removeprefix("SLOW_")
+                    if tok in {"DATA_TRAP", "MODEL_TRAP", "SECURITY_TRAP"}:
+                        return Trap(tok)
+            except Exception:
+                pass
+
     matches = _TRAP_3CLASS_RE.findall(visible)
     if matches:
         token = matches[-1].upper().removeprefix("SLOW_")
