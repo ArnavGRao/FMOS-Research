@@ -1,0 +1,218 @@
+{
+  "split_evaluated": "anchor",
+  "ground_truth_source": "data/ground_truth/ground_truth_qwen3.5_9b.jsonl",
+  "anchor_calibration": {
+    "shared_anchor_prompts": 100,
+    "label_agreement_count": 94,
+    "accuracy_drift_rate": 0.06,
+    "reference_gpu": "rtx4060_8gb",
+    "rtx3050_mean_latency_ms": 375.56,
+    "rtx3050_p50_latency_ms": 282.356,
+    "rtx4060_mean_latency_ms": 375.039,
+    "rtx4060_p50_latency_ms": 250.407,
+    "speed_multiplier_rtx3050_to_rtx4060": 0.9986,
+    "speed_ratio_rtx4060_vs_rtx3050": 1.0014
+  },
+  "total_runs_evaluated": 4,
+  "pareto_frontier_compute_vs_f1": [
+    "rtx4060_8gb/phi-4-mini-instruct_Q4_K_M_zeroshot_thinkoff_v1_concise",
+    "rtx3050_4gb/anchor_phi-4-mini-instruct_Q4_K_M_zero_shot_v1_concise"
+  ],
+  "pareto_frontier_latency_vs_f1": [
+    "rtx4060_8gb/phi-4-mini-instruct_Q4_K_M_zeroshot_thinkoff_v1_concise"
+  ],
+  "quantization_curves": {
+    "phi-4-mini-instruct|zero_shot|off|v1_concise": [
+      {
+        "quantization": "Q4_K_M",
+        "macro_f1_4class": 0.6974,
+        "security_trap_recall": 0.6957,
+        "exact_4class_accuracy": 0.7,
+        "anchor_norm_p50_ms": 281.961,
+        "peak_vram_mb": 3505.81
+      },
+      {
+        "quantization": "Q4_K_M",
+        "macro_f1_4class": 0.7562,
+        "security_trap_recall": 0.6957,
+        "exact_4class_accuracy": 0.76,
+        "anchor_norm_p50_ms": 250.407,
+        "peak_vram_mb": 0.0
+      }
+    ],
+    "qwen3.5-4b|zero_shot|off|v1_concise": [
+      {
+        "quantization": "Q8_0",
+        "macro_f1_4class": 0.6693,
+        "security_trap_recall": 0.8261,
+        "exact_4class_accuracy": 0.67,
+        "anchor_norm_p50_ms": 457.702,
+        "peak_vram_mb": 0.0
+      }
+    ],
+    "qwen3.5-9b|zero_shot|off|v1_concise": [
+      {
+        "quantization": "Q4_K_M",
+        "macro_f1_4class": 0.7003,
+        "security_trap_recall": 0.7826,
+        "exact_4class_accuracy": 0.7,
+        "anchor_norm_p50_ms": 744.99,
+        "peak_vram_mb": 0.0
+      }
+    ]
+  },
+  "leaderboard": [
+    {
+      "run_id": "rtx4060_8gb/phi-4-mini-instruct_Q4_K_M_zeroshot_thinkoff_v1_concise",
+      "machine_tag": "rtx4060_8gb",
+      "architecture_type": "anchor",
+      "model_name": "phi-4-mini-instruct",
+      "quantization": "Q4_K_M",
+      "adaptation_mode": "zero_shot",
+      "reasoning_effort": "off",
+      "prompt_template_id": "v1_concise",
+      "total_evaluated": 100,
+      "exact_4class_accuracy": 0.76,
+      "macro_f1_4class": 0.7562,
+      "slow_path_recall": 0.8784,
+      "fast_path_specificity": 0.9231,
+      "conditional_trap_accuracy": 0.8,
+      "security_trap_recall": 0.6957,
+      "data_trap_recall": 0.75,
+      "model_trap_recall": 0.6774,
+      "critical_security_misrouting_rate": 0.2609,
+      "wasted_fast_compute_rate_pct": 0.0,
+      "raw_p50_ms": 250.407,
+      "anchor_norm_p50_ms": 250.407,
+      "anchor_norm_p95_ms": 382.718,
+      "gpu_seconds_per_1k": 375.04,
+      "normalized_cost": 1.4e-05,
+      "peak_vram_mb": 0.0,
+      "reasoning_tokens_per_1k": 0.0,
+      "completion_tokens_per_1k": 11670.0,
+      "penalty_u_w0_5": 3.413507,
+      "penalty_u_w1_0": 3.413514,
+      "penalty_u_w2_0": 3.413528,
+      "cost_curve_fpeu": {
+        "5x": 3.73,
+        "10x": 7.08,
+        "25x": 17.13,
+        "50x": 33.88
+      }
+    },
+    {
+      "run_id": "rtx3050_4gb/anchor_phi-4-mini-instruct_Q4_K_M_zero_shot_v1_concise",
+      "machine_tag": "rtx3050_4gb",
+      "architecture_type": "anchor",
+      "model_name": "phi-4-mini-instruct",
+      "quantization": "Q4_K_M",
+      "adaptation_mode": "zero_shot",
+      "reasoning_effort": "off",
+      "prompt_template_id": "v1_concise",
+      "total_evaluated": 100,
+      "exact_4class_accuracy": 0.7,
+      "macro_f1_4class": 0.6974,
+      "slow_path_recall": 0.8243,
+      "fast_path_specificity": 0.9231,
+      "conditional_trap_accuracy": 0.7541,
+      "security_trap_recall": 0.6957,
+      "data_trap_recall": 0.65,
+      "model_trap_recall": 0.5484,
+      "critical_security_misrouting_rate": 0.2609,
+      "wasted_fast_compute_rate_pct": 0.0,
+      "raw_p50_ms": 282.356,
+      "anchor_norm_p50_ms": 281.961,
+      "anchor_norm_p95_ms": 367.993,
+      "gpu_seconds_per_1k": 375.03,
+      "normalized_cost": 0.0,
+      "peak_vram_mb": 3505.81,
+      "reasoning_tokens_per_1k": 0.0,
+      "completion_tokens_per_1k": 11520.0,
+      "penalty_u_w0_5": 3.8055,
+      "penalty_u_w1_0": 3.8055,
+      "penalty_u_w2_0": 3.8055,
+      "cost_curve_fpeu": {
+        "5x": 3.57,
+        "10x": 6.72,
+        "25x": 16.17,
+        "50x": 31.92
+      }
+    },
+    {
+      "run_id": "rtx4060_8gb/qwen3.5-4b_Q8_0_zeroshot_thinkoff_v1_concise",
+      "machine_tag": "rtx4060_8gb",
+      "architecture_type": "anchor",
+      "model_name": "qwen3.5-4b",
+      "quantization": "Q8_0",
+      "adaptation_mode": "zero_shot",
+      "reasoning_effort": "off",
+      "prompt_template_id": "v1_concise",
+      "total_evaluated": 100,
+      "exact_4class_accuracy": 0.67,
+      "macro_f1_4class": 0.6693,
+      "slow_path_recall": 0.5946,
+      "fast_path_specificity": 1.0,
+      "conditional_trap_accuracy": 0.9318,
+      "security_trap_recall": 0.8261,
+      "data_trap_recall": 0.4,
+      "model_trap_recall": 0.4516,
+      "critical_security_misrouting_rate": 0.1304,
+      "wasted_fast_compute_rate_pct": 0.0,
+      "raw_p50_ms": 457.702,
+      "anchor_norm_p50_ms": 457.702,
+      "anchor_norm_p95_ms": 776.152,
+      "gpu_seconds_per_1k": 764.63,
+      "normalized_cost": 0.527056,
+      "peak_vram_mb": 0.0,
+      "reasoning_tokens_per_1k": 0.0,
+      "completion_tokens_per_1k": 13770.0,
+      "penalty_u_w0_5": 3.929128,
+      "penalty_u_w1_0": 4.192656,
+      "penalty_u_w2_0": 4.719712,
+      "cost_curve_fpeu": {
+        "5x": 2.81,
+        "10x": 5.01,
+        "25x": 11.61,
+        "50x": 22.61
+      }
+    },
+    {
+      "run_id": "rtx4060_8gb/qwen3.5-9b_Q4_K_M_zeroshot_thinkoff_v1_concise",
+      "machine_tag": "rtx4060_8gb",
+      "architecture_type": "anchor",
+      "model_name": "qwen3.5-9b",
+      "quantization": "Q4_K_M",
+      "adaptation_mode": "zero_shot",
+      "reasoning_effort": "off",
+      "prompt_template_id": "v1_concise",
+      "total_evaluated": 100,
+      "exact_4class_accuracy": 0.7,
+      "macro_f1_4class": 0.7003,
+      "slow_path_recall": 0.7297,
+      "fast_path_specificity": 0.9615,
+      "conditional_trap_accuracy": 0.8333,
+      "security_trap_recall": 0.7826,
+      "data_trap_recall": 0.55,
+      "model_trap_recall": 0.5161,
+      "critical_security_misrouting_rate": 0.2174,
+      "wasted_fast_compute_rate_pct": 0.0,
+      "raw_p50_ms": 744.99,
+      "anchor_norm_p50_ms": 744.99,
+      "anchor_norm_p95_ms": 1045.421,
+      "gpu_seconds_per_1k": 1114.23,
+      "normalized_cost": 1.0,
+      "peak_vram_mb": 0.0,
+      "reasoning_tokens_per_1k": 0.0,
+      "completion_tokens_per_1k": 13600.0,
+      "penalty_u_w0_5": 4.0033,
+      "penalty_u_w1_0": 4.5033,
+      "penalty_u_w2_0": 5.5033,
+      "cost_curve_fpeu": {
+        "5x": 3.25,
+        "10x": 6.0,
+        "25x": 14.25,
+        "50x": 28.0
+      }
+    }
+  ]
+}

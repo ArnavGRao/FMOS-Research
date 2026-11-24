@@ -34,6 +34,7 @@ from src.harness.schemas import (
     RoutingLogRecord,
 )
 from src.harness.vram import HardwareMonitor
+from src.router.registry import purge_hf_model_cache
 from src.router.runner import build_router_messages
 from src.router.select_templates import load_ground_truth_map
 
@@ -161,7 +162,7 @@ def train_4class_qlora(
 
     import torch
     from datasets import Dataset as HFDataset
-    from peft import LoraConfig, prepare_model_for_kbit_training
+    from peft import LoraConfig
     from transformers import (
         AutoModelForCausalLM,
         AutoTokenizer,
@@ -527,7 +528,8 @@ def export_qlora_to_ollama_quants(
     quant_bin, quant_env = find_llama_quantize_binary()
     if quant_bin is None or not convert_script.exists():
         print(
-            f"  Skipping GGUF export (quant_bin={quant_bin}, convert_script={convert_script.exists()})"
+            f"  Skipping GGUF export (quant_bin={quant_bin}, "
+            f"convert_script={convert_script.exists()})"
         )
         return {}
 
@@ -612,6 +614,21 @@ def export_qlora_to_ollama_quants(
             shutil.rmtree(merged_fp16_dir, ignore_errors=True)
             shutil.rmtree(gguf_dir, ignore_errors=True)
     return created_tags
+
+
+def cleanup_qlora_artifacts(
+    model_id: str,
+    *,
+    output_dir: Path = Path("models/qlora"),
+    purge_hf_cache: bool = True,
+) -> None:
+    """Remove QLoRA adapters, staging directories, and downloaded base HF weights."""
+    for sub in (f"{model_id}_adapter", f"{model_id}_merged_fp16", f"{model_id}_gguf"):
+        shutil.rmtree(output_dir / sub, ignore_errors=True)
+    if output_dir.exists() and not any(output_dir.iterdir()):
+        output_dir.rmdir()
+    if purge_hf_cache and model_id in QLORA_CANDIDATES:
+        purge_hf_model_cache(QLORA_CANDIDATES[model_id].hf_repo)
 
 
 def merge_qlora_on_cpu_and_quantize_gguf(

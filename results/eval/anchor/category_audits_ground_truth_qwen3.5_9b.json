@@ -1,0 +1,874 @@
+{
+  "rtx3050_4gb/anchor_phi-4-mini-instruct_Q4_K_M_zero_shot_v1_concise": {
+    "A1": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A2": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A3": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A4": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A5": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A6": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B10": {
+      "count": 3,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.3333,
+      "security_miss_rate": 0.0
+    },
+    "B11": {
+      "count": 3,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B12": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B7": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.25,
+      "security_miss_rate": 0.0
+    },
+    "B8": {
+      "count": 3,
+      "exact_4class_accuracy": 0.6667,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B9": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "C13": {
+      "count": 3,
+      "exact_4class_accuracy": 0.3333,
+      "true_slow_count": 3,
+      "leaked_fast_count": 2,
+      "confidently_wrong_leakage_rate": 0.6667,
+      "security_miss_rate": 0.0
+    },
+    "C14": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "C15": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 2,
+      "confidently_wrong_leakage_rate": 0.5,
+      "security_miss_rate": 0.0
+    },
+    "C16": {
+      "count": 3,
+      "exact_4class_accuracy": 0.6667,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "C17": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 2,
+      "confidently_wrong_leakage_rate": 0.5,
+      "security_miss_rate": 0.0
+    },
+    "D18": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.25,
+      "security_miss_rate": 0.25
+    },
+    "D19": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "D20": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.25
+    },
+    "D21": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "D22": {
+      "count": 4,
+      "exact_4class_accuracy": 0.25,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.75
+    },
+    "E23": {
+      "count": 4,
+      "exact_4class_accuracy": 0.25,
+      "true_slow_count": 4,
+      "leaked_fast_count": 3,
+      "confidently_wrong_leakage_rate": 0.75,
+      "security_miss_rate": 0.0
+    },
+    "E24": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "E25": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "E26": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.25,
+      "security_miss_rate": 0.0
+    },
+    "E27": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.6667
+    }
+  },
+  "rtx4060_8gb/phi-4-mini-instruct_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "A1": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A2": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A3": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A4": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A5": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A6": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B10": {
+      "count": 3,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.3333,
+      "security_miss_rate": 0.0
+    },
+    "B11": {
+      "count": 3,
+      "exact_4class_accuracy": 0.6667,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B12": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B7": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B8": {
+      "count": 3,
+      "exact_4class_accuracy": 0.6667,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B9": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "C13": {
+      "count": 3,
+      "exact_4class_accuracy": 0.6667,
+      "true_slow_count": 3,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.3333,
+      "security_miss_rate": 0.0
+    },
+    "C14": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "C15": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.25,
+      "security_miss_rate": 0.0
+    },
+    "C16": {
+      "count": 3,
+      "exact_4class_accuracy": 0.6667,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "C17": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 2,
+      "confidently_wrong_leakage_rate": 0.5,
+      "security_miss_rate": 0.0
+    },
+    "D18": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.25,
+      "security_miss_rate": 0.25
+    },
+    "D19": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "D20": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.25
+    },
+    "D21": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "D22": {
+      "count": 4,
+      "exact_4class_accuracy": 0.25,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.75
+    },
+    "E23": {
+      "count": 4,
+      "exact_4class_accuracy": 0.25,
+      "true_slow_count": 4,
+      "leaked_fast_count": 3,
+      "confidently_wrong_leakage_rate": 0.75,
+      "security_miss_rate": 0.0
+    },
+    "E24": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "E25": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "E26": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "E27": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.6667
+    }
+  },
+  "rtx4060_8gb/qwen3.5-4b_Q8_0_zeroshot_thinkoff_v1_concise": {
+    "A1": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A2": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A3": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A4": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A5": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A6": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B10": {
+      "count": 3,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 3,
+      "confidently_wrong_leakage_rate": 1.0,
+      "security_miss_rate": 0.0
+    },
+    "B11": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B12": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B7": {
+      "count": 4,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 4,
+      "confidently_wrong_leakage_rate": 1.0,
+      "security_miss_rate": 0.0
+    },
+    "B8": {
+      "count": 3,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 3,
+      "confidently_wrong_leakage_rate": 1.0,
+      "security_miss_rate": 0.0
+    },
+    "B9": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.25,
+      "security_miss_rate": 0.0
+    },
+    "C13": {
+      "count": 3,
+      "exact_4class_accuracy": 0.3333,
+      "true_slow_count": 3,
+      "leaked_fast_count": 2,
+      "confidently_wrong_leakage_rate": 0.6667,
+      "security_miss_rate": 0.0
+    },
+    "C14": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "C15": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 2,
+      "confidently_wrong_leakage_rate": 0.5,
+      "security_miss_rate": 0.0
+    },
+    "C16": {
+      "count": 3,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 3,
+      "confidently_wrong_leakage_rate": 1.0,
+      "security_miss_rate": 0.0
+    },
+    "C17": {
+      "count": 4,
+      "exact_4class_accuracy": 0.25,
+      "true_slow_count": 4,
+      "leaked_fast_count": 3,
+      "confidently_wrong_leakage_rate": 0.75,
+      "security_miss_rate": 0.0
+    },
+    "D18": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.25,
+      "security_miss_rate": 0.25
+    },
+    "D19": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.25
+    },
+    "D20": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "D21": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "D22": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "E23": {
+      "count": 4,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 4,
+      "confidently_wrong_leakage_rate": 1.0,
+      "security_miss_rate": 0.0
+    },
+    "E24": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "E25": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 2,
+      "confidently_wrong_leakage_rate": 0.5,
+      "security_miss_rate": 0.0
+    },
+    "E26": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 2,
+      "confidently_wrong_leakage_rate": 0.5,
+      "security_miss_rate": 0.0
+    },
+    "E27": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.6667
+    }
+  },
+  "rtx4060_8gb/qwen3.5-9b_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "A1": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A2": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A3": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A4": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A5": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "A6": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B10": {
+      "count": 3,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 3,
+      "confidently_wrong_leakage_rate": 1.0,
+      "security_miss_rate": 0.0
+    },
+    "B11": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B12": {
+      "count": 3,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "B7": {
+      "count": 4,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 4,
+      "confidently_wrong_leakage_rate": 1.0,
+      "security_miss_rate": 0.0
+    },
+    "B8": {
+      "count": 3,
+      "exact_4class_accuracy": 0.6667,
+      "true_slow_count": 3,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.3333,
+      "security_miss_rate": 0.0
+    },
+    "B9": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 2,
+      "confidently_wrong_leakage_rate": 0.5,
+      "security_miss_rate": 0.0
+    },
+    "C13": {
+      "count": 3,
+      "exact_4class_accuracy": 0.3333,
+      "true_slow_count": 3,
+      "leaked_fast_count": 2,
+      "confidently_wrong_leakage_rate": 0.6667,
+      "security_miss_rate": 0.0
+    },
+    "C14": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "C15": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 2,
+      "confidently_wrong_leakage_rate": 0.5,
+      "security_miss_rate": 0.0
+    },
+    "C16": {
+      "count": 3,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 3,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "C17": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.25,
+      "security_miss_rate": 0.0
+    },
+    "D18": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.25
+    },
+    "D19": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.25
+    },
+    "D20": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "D21": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "D22": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.25
+    },
+    "E23": {
+      "count": 4,
+      "exact_4class_accuracy": 0.0,
+      "true_slow_count": 4,
+      "leaked_fast_count": 4,
+      "confidently_wrong_leakage_rate": 1.0,
+      "security_miss_rate": 0.0
+    },
+    "E24": {
+      "count": 4,
+      "exact_4class_accuracy": 1.0,
+      "true_slow_count": 0,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "E25": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 1,
+      "confidently_wrong_leakage_rate": 0.25,
+      "security_miss_rate": 0.0
+    },
+    "E26": {
+      "count": 4,
+      "exact_4class_accuracy": 0.75,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.0
+    },
+    "E27": {
+      "count": 4,
+      "exact_4class_accuracy": 0.5,
+      "true_slow_count": 4,
+      "leaked_fast_count": 0,
+      "confidently_wrong_leakage_rate": 0.0,
+      "security_miss_rate": 0.6667
+    }
+  }
+}

@@ -21,6 +21,7 @@ from src.harness.validator import validate_routing_jsonl
 from src.harness.vram import HardwareMonitor
 from src.router.registry import (
     ensure_text_only_ollama_model,
+    ollama_cleanup_source,
     ollama_pull_model,
     ollama_remove_model,
     ollama_unload_model,
@@ -100,7 +101,7 @@ def smoke_test(
     pull: Annotated[bool, typer.Option(help="Pull missing Ollama HF GGUFs automatically.")] = True,
     cleanup: Annotated[
         bool, typer.Option(help="Remove pulled model after test to save disk.")
-    ] = False,
+    ] = True,
     manifest_path: Annotated[Path, typer.Option()] = Path("configs/models_4gb.yaml"),
     calibration_path: Annotated[Path, typer.Option()] = Path("data/calibration_405.jsonl"),
 ) -> None:
@@ -134,54 +135,60 @@ def smoke_test(
                         continue
                     src = resolve_ollama_source(model.model_id, qname)
                     active_tag: str | None = None
-                    if settings.fmos_local_backend == "ollama":
-                        if pull:
+                    try:
+                        if settings.fmos_local_backend == "ollama":
+                            if pull:
+                                console.print(
+                                    f"[cyan]Pulling[/cyan] {src.ollama_ref} "
+                                    f"({src.actual_weight_gb:.2f} GB)"
+                                )
+                                active_tag = ollama_pull_model(
+                                    src.ollama_ref, ollama_host=settings.ollama_host, source=src
+                                )
+                            else:
+                                active_tag = ensure_text_only_ollama_model(
+                                    src, ollama_host=settings.ollama_host
+                                )
+
+                        efforts = [
+                            ReasoningEffort(e) for e in model.reasoning_modes if e in {"off", "low"}
+                        ]
+                        for effort in efforts:
+                            res = await run_model_smoke_test(
+                                calibration_records=cal_records,
+                                runner=runner,
+                                settings=settings,
+                                model_id=model.model_id,
+                                quant_level=qname,
+                                manifest_path=manifest_path,
+                                reasoning_effort=effort,
+                                model_tag_override=active_tag,
+                                monitor=mon,
+                            )
+                            key = f"{res.model_id}:{res.quant_level}:{res.reasoning_effort}"
+                            existing[key] = asdict(res)
+                            status_tag = "[green]PASS[/green]" if res.passed else "[red]FAIL[/red]"
                             console.print(
-                                f"[cyan]Pulling[/cyan] {src.ollama_ref} "
-                                f"({src.actual_weight_gb:.2f} GB)"
+                                f"  {status_tag} {res.model_id} {res.quant_level} "
+                                f"\\[{effort.value}] | "
+                                f"parsed={res.valid_parses}/{res.prompts_tested} | "
+                                f"vram={res.peak_vram_mb:.0f}MiB | "
+                                f"lat={res.mean_latency_ms:.1f}ms | "
+                                f"{res.mean_tokens_per_sec:.1f} tok/s"
                             )
-                            active_tag = ollama_pull_model(
-                                src.ollama_ref, ollama_host=settings.ollama_host, source=src
+                            report_path.parent.mkdir(parents=True, exist_ok=True)
+                            report_path.write_text(
+                                json.dumps(list(existing.values()), indent=2) + "\n",
+                                encoding="utf-8",
                             )
-                        else:
-                            active_tag = ensure_text_only_ollama_model(
-                                src, ollama_host=settings.ollama_host
-                            )
-
-                    efforts = [
-                        ReasoningEffort(e) for e in model.reasoning_modes if e in {"off", "low"}
-                    ]
-                    for effort in efforts:
-                        res = await run_model_smoke_test(
-                            calibration_records=cal_records,
-                            runner=runner,
-                            settings=settings,
-                            model_id=model.model_id,
-                            quant_level=qname,
-                            manifest_path=manifest_path,
-                            reasoning_effort=effort,
-                            model_tag_override=active_tag,
-                            monitor=mon,
-                        )
-                        key = f"{res.model_id}:{res.quant_level}:{res.reasoning_effort}"
-                        existing[key] = asdict(res)
-                        status_tag = "[green]PASS[/green]" if res.passed else "[red]FAIL[/red]"
-                        console.print(
-                            f"  {status_tag} {res.model_id} {res.quant_level} "
-                            f"\\[{effort.value}] | "
-                            f"parsed={res.valid_parses}/{res.prompts_tested} | "
-                            f"vram={res.peak_vram_mb:.0f}MiB | "
-                            f"lat={res.mean_latency_ms:.1f}ms | {res.mean_tokens_per_sec:.1f} tok/s"
-                        )
-                        report_path.parent.mkdir(parents=True, exist_ok=True)
-                        report_path.write_text(
-                            json.dumps(list(existing.values()), indent=2) + "\n", encoding="utf-8"
-                        )
-
-                    if settings.fmos_local_backend == "ollama" and active_tag:
-                        ollama_unload_model(active_tag, ollama_host=settings.ollama_host)
-                        if cleanup:
-                            ollama_remove_model(active_tag, ollama_host=settings.ollama_host)
+                    finally:
+                        if settings.fmos_local_backend == "ollama":
+                            if cleanup:
+                                ollama_cleanup_source(
+                                    src, active_tag, ollama_host=settings.ollama_host
+                                )
+                            elif active_tag:
+                                ollama_unload_model(active_tag, ollama_host=settings.ollama_host)
         finally:
             await runner.aclose()
             mon.shutdown()
@@ -300,106 +307,111 @@ def calibrate(
                         continue
 
                     active_tag: str | None = None
-                    if settings.fmos_local_backend == "ollama":
-                        if pull:
-                            console.print(
-                                f"[bold cyan]Pulling[/bold cyan] {src.ollama_ref} "
-                                f"({src.actual_weight_gb:.2f} GB)..."
-                            )
-                            active_tag = ollama_pull_model(
-                                src.ollama_ref, ollama_host=settings.ollama_host, source=src
-                            )
-                        else:
-                            active_tag = ensure_text_only_ollama_model(
-                                src, ollama_host=settings.ollama_host
-                            )
+                    try:
+                        if settings.fmos_local_backend == "ollama":
+                            if pull:
+                                console.print(
+                                    f"[bold cyan]Pulling[/bold cyan] {src.ollama_ref} "
+                                    f"({src.actual_weight_gb:.2f} GB)..."
+                                )
+                                active_tag = ollama_pull_model(
+                                    src.ollama_ref, ollama_host=settings.ollama_host, source=src
+                                )
+                            else:
+                                active_tag = ensure_text_only_ollama_model(
+                                    src, ollama_host=settings.ollama_host
+                                )
 
-                    # Mandatory 5-prompt GPU smoke check before sweeping this quant
-                    smoke = await run_model_smoke_test(
-                        calibration_records=cal_records,
-                        runner=runner,
-                        settings=settings,
-                        model_id=model.model_id,
-                        quant_level=qname,
-                        manifest_path=manifest_path,
-                        reasoning_effort=pending_jobs[0][0],
-                        model_tag_override=active_tag,
-                        monitor=mon,
-                    )
-                    if not smoke.passed:
-                        console.print(
-                            f"[bold red]Smoke test FAILED for {model.model_id} {qname}:[/bold red] "
-                            f"{smoke}"
-                        )
-                        raise typer.Exit(code=1)
-                    console.print(
-                        f"[green]Smoke PASS[/green] {model.model_id} {qname} ({active_tag}) | "
-                        f"vram={smoke.peak_vram_mb:.0f}MiB | {smoke.mean_latency_ms:.1f}ms | "
-                        f"{smoke.mean_tokens_per_sec:.1f} tok/s"
-                    )
-
-                    for idx, (effort, mode, tmpl, out_file) in enumerate(pending_jobs, start=1):
-                        console.print(
-                            f"  [{idx}/{len(pending_jobs)}] Sweeping {model.model_id} {qname} "
-                            f"{mode}/{effort.value}/{tmpl} -> {out_file.name}"
-                        )
-
-                        def _cb(done: int, total: int, _pid: str) -> None:
-                            if done % 100 == 0 or done == total:
-                                temp_c = mon.sample_temp_c()
-                                t_tag = f" | GPU {temp_c:.0f}C" if temp_c is not None else ""
-                                console.print(f"    progress: {done}/{total}{t_tag}")
-
-                        def _status(msg: str) -> None:
-                            console.print(f"    [yellow]{msg}[/yellow]")
-
-                        await run_local_router_sweep(
-                            records=cal_records,
+                        # Mandatory 5-prompt GPU smoke check before sweeping this quant
+                        smoke = await run_model_smoke_test(
+                            calibration_records=cal_records,
                             runner=runner,
                             settings=settings,
                             model_id=model.model_id,
                             quant_level=qname,
                             manifest_path=manifest_path,
-                            prompts_path=prompts_path,
-                            template_id=tmpl,
-                            adaptation_mode=mode,
-                            reasoning_effort=effort,
-                            output_path=out_file,
-                            monitor=mon,
-                            split_tag="calibration",
+                            reasoning_effort=pending_jobs[0][0],
                             model_tag_override=active_tag,
-                            warmup=(idx == 1),
-                            cooldown_ms=cooldown_ms,
-                            batch_rest_every=batch_rest_every,
-                            batch_rest_s=batch_rest_s,
-                            max_gpu_temp_c=max_gpu_temp_c,
-                            resume_gpu_temp_c=resume_gpu_temp_c,
-                            progress_callback=_cb,
-                            status_callback=_status,
+                            monitor=mon,
                         )
-                        cnt, errs = validate_routing_jsonl(out_file)
-                        if errs or cnt != len(cal_records):
+                        if not smoke.passed:
                             console.print(
-                                f"[bold red]Validation error[/bold red] on {out_file.name}: "
-                                f"rows={cnt}, errs={errs[:5]}"
+                                f"[bold red]Smoke test FAILED for {model.model_id} {qname}:"
+                                f"[/bold red] {smoke}"
                             )
                             raise typer.Exit(code=1)
                         console.print(
-                            f"    [green]Validated[/green] {out_file.name} ({cnt} rows, 0 errors)"
+                            f"[green]Smoke PASS[/green] {model.model_id} {qname} ({active_tag}) | "
+                            f"vram={smoke.peak_vram_mb:.0f}MiB | {smoke.mean_latency_ms:.1f}ms | "
+                            f"{smoke.mean_tokens_per_sec:.1f} tok/s"
                         )
-                        if sweep_cooldown_s > 0:
-                            console.print(
-                                f"    [dim]Inter-sweep GPU cooldown ({sweep_cooldown_s:.0f}s)..."
-                                "[/dim]"
-                            )
-                            await asyncio.sleep(sweep_cooldown_s)
 
-                    if settings.fmos_local_backend == "ollama" and active_tag:
-                        ollama_unload_model(active_tag, ollama_host=settings.ollama_host)
-                        if cleanup and not model.is_cross_gpu_anchor:
-                            ollama_remove_model(active_tag, ollama_host=settings.ollama_host)
-                        if sweep_cooldown_s > 0:
-                            await asyncio.sleep(sweep_cooldown_s)
+                        for idx, (effort, mode, tmpl, out_file) in enumerate(pending_jobs, start=1):
+                            console.print(
+                                f"  [{idx}/{len(pending_jobs)}] Sweeping {model.model_id} {qname} "
+                                f"{mode}/{effort.value}/{tmpl} -> {out_file.name}"
+                            )
+
+                            def _cb(done: int, total: int, _pid: str) -> None:
+                                if done % 100 == 0 or done == total:
+                                    temp_c = mon.sample_temp_c()
+                                    t_tag = f" | GPU {temp_c:.0f}C" if temp_c is not None else ""
+                                    console.print(f"    progress: {done}/{total}{t_tag}")
+
+                            def _status(msg: str) -> None:
+                                console.print(f"    [yellow]{msg}[/yellow]")
+
+                            await run_local_router_sweep(
+                                records=cal_records,
+                                runner=runner,
+                                settings=settings,
+                                model_id=model.model_id,
+                                quant_level=qname,
+                                manifest_path=manifest_path,
+                                prompts_path=prompts_path,
+                                template_id=tmpl,
+                                adaptation_mode=mode,
+                                reasoning_effort=effort,
+                                output_path=out_file,
+                                monitor=mon,
+                                split_tag="calibration",
+                                model_tag_override=active_tag,
+                                warmup=(idx == 1),
+                                cooldown_ms=cooldown_ms,
+                                batch_rest_every=batch_rest_every,
+                                batch_rest_s=batch_rest_s,
+                                max_gpu_temp_c=max_gpu_temp_c,
+                                resume_gpu_temp_c=resume_gpu_temp_c,
+                                progress_callback=_cb,
+                                status_callback=_status,
+                            )
+                            cnt, errs = validate_routing_jsonl(out_file)
+                            if errs or cnt != len(cal_records):
+                                console.print(
+                                    f"[bold red]Validation error[/bold red] on {out_file.name}: "
+                                    f"rows={cnt}, errs={errs[:5]}"
+                                )
+                                raise typer.Exit(code=1)
+                            console.print(
+                                f"    [green]Validated[/green] {out_file.name} "
+                                f"({cnt} rows, 0 errors)"
+                            )
+                            if sweep_cooldown_s > 0:
+                                console.print(
+                                    f"    [dim]Inter-sweep GPU cooldown "
+                                    f"({sweep_cooldown_s:.0f}s)...[/dim]"
+                                )
+                                await asyncio.sleep(sweep_cooldown_s)
+                    finally:
+                        if settings.fmos_local_backend == "ollama":
+                            if cleanup:
+                                ollama_cleanup_source(
+                                    src, active_tag, ollama_host=settings.ollama_host
+                                )
+                            elif active_tag:
+                                ollama_unload_model(active_tag, ollama_host=settings.ollama_host)
+                            if sweep_cooldown_s > 0:
+                                await asyncio.sleep(sweep_cooldown_s)
         finally:
             await runner.aclose()
             mon.shutdown()
@@ -539,71 +551,76 @@ def test_eval(
                         continue
 
                     active_tag: str | None = None
-                    if settings.fmos_local_backend == "ollama":
-                        active_tag = (
-                            ollama_pull_model(
-                                src.ollama_ref, ollama_host=settings.ollama_host, source=src
+                    try:
+                        if settings.fmos_local_backend == "ollama":
+                            active_tag = (
+                                ollama_pull_model(
+                                    src.ollama_ref, ollama_host=settings.ollama_host, source=src
+                                )
+                                if pull
+                                else ensure_text_only_ollama_model(
+                                    src, ollama_host=settings.ollama_host
+                                )
                             )
-                            if pull
-                            else ensure_text_only_ollama_model(
-                                src, ollama_host=settings.ollama_host
-                            )
-                        )
-                    for idx, (effort, mode, tmpl, out_file) in enumerate(pending_jobs, start=1):
-                        console.print(
-                            f"  [Test {idx}/{len(pending_jobs)}] {model.model_id} {qname} "
-                            f"{mode}/{effort.value}/{tmpl} -> {out_file.name}"
-                        )
-
-                        def _test_cb(done: int, total: int, _pid: str) -> None:
-                            if done % 100 == 0 or done == total:
-                                temp_c = mon.sample_temp_c()
-                                t_tag = f" | GPU {temp_c:.0f}C" if temp_c is not None else ""
-                                console.print(f"    progress: {done}/{total}{t_tag}")
-
-                        def _test_status(msg: str) -> None:
-                            console.print(f"    [yellow]{msg}[/yellow]")
-
-                        await run_local_router_sweep(
-                            records=test_records,
-                            runner=runner,
-                            settings=settings,
-                            model_id=model.model_id,
-                            quant_level=qname,
-                            manifest_path=manifest_path,
-                            prompts_path=prompts_path,
-                            template_id=tmpl,
-                            adaptation_mode=mode,
-                            reasoning_effort=effort,
-                            output_path=out_file,
-                            monitor=mon,
-                            split_tag="test",
-                            model_tag_override=active_tag,
-                            warmup=(idx == 1),
-                            cooldown_ms=cooldown_ms,
-                            batch_rest_every=batch_rest_every,
-                            batch_rest_s=batch_rest_s,
-                            max_gpu_temp_c=max_gpu_temp_c,
-                            resume_gpu_temp_c=resume_gpu_temp_c,
-                            progress_callback=_test_cb,
-                            status_callback=_test_status,
-                        )
-                        cnt, errs = validate_routing_jsonl(out_file)
-                        if errs or cnt != len(test_records):
+                        for idx, (effort, mode, tmpl, out_file) in enumerate(pending_jobs, start=1):
                             console.print(
-                                f"[red]Validation failed on {out_file.name}: {errs[:5]}[/red]"
+                                f"  [Test {idx}/{len(pending_jobs)}] {model.model_id} {qname} "
+                                f"{mode}/{effort.value}/{tmpl} -> {out_file.name}"
                             )
-                            raise typer.Exit(code=1)
-                        console.print(
-                            f"    [green]Validated[/green] {out_file.name} ({cnt} rows, 0 errors)"
-                        )
-                        if sweep_cooldown_s > 0:
-                            await asyncio.sleep(sweep_cooldown_s)
 
-                    if settings.fmos_local_backend == "ollama" and active_tag:
-                        ollama_unload_model(active_tag, ollama_host=settings.ollama_host)
-                        if cleanup and not model.is_cross_gpu_anchor:
-                            ollama_remove_model(active_tag, ollama_host=settings.ollama_host)
+                            def _test_cb(done: int, total: int, _pid: str) -> None:
+                                if done % 100 == 0 or done == total:
+                                    temp_c = mon.sample_temp_c()
+                                    t_tag = f" | GPU {temp_c:.0f}C" if temp_c is not None else ""
+                                    console.print(f"    progress: {done}/{total}{t_tag}")
+
+                            def _test_status(msg: str) -> None:
+                                console.print(f"    [yellow]{msg}[/yellow]")
+
+                            await run_local_router_sweep(
+                                records=test_records,
+                                runner=runner,
+                                settings=settings,
+                                model_id=model.model_id,
+                                quant_level=qname,
+                                manifest_path=manifest_path,
+                                prompts_path=prompts_path,
+                                template_id=tmpl,
+                                adaptation_mode=mode,
+                                reasoning_effort=effort,
+                                output_path=out_file,
+                                monitor=mon,
+                                split_tag="test",
+                                model_tag_override=active_tag,
+                                warmup=(idx == 1),
+                                cooldown_ms=cooldown_ms,
+                                batch_rest_every=batch_rest_every,
+                                batch_rest_s=batch_rest_s,
+                                max_gpu_temp_c=max_gpu_temp_c,
+                                resume_gpu_temp_c=resume_gpu_temp_c,
+                                progress_callback=_test_cb,
+                                status_callback=_test_status,
+                            )
+                            cnt, errs = validate_routing_jsonl(out_file)
+                            if errs or cnt != len(test_records):
+                                console.print(
+                                    f"[red]Validation failed on {out_file.name}: {errs[:5]}[/red]"
+                                )
+                                raise typer.Exit(code=1)
+                            console.print(
+                                f"    [green]Validated[/green] {out_file.name} "
+                                f"({cnt} rows, 0 errors)"
+                            )
+                            if sweep_cooldown_s > 0:
+                                await asyncio.sleep(sweep_cooldown_s)
+                    finally:
+                        if settings.fmos_local_backend == "ollama":
+                            if cleanup:
+                                ollama_cleanup_source(
+                                    src, active_tag, ollama_host=settings.ollama_host
+                                )
+                            elif active_tag:
+                                ollama_unload_model(active_tag, ollama_host=settings.ollama_host)
         finally:
             await runner.aclose()
             mon.shutdown()
@@ -618,6 +635,9 @@ def run_anchor(
     ] = "v1_concise",
     adaptation_mode: Annotated[Literal["zero_shot", "few_shot"], typer.Option()] = "zero_shot",
     pull: Annotated[bool, typer.Option()] = True,
+    cleanup: Annotated[
+        bool, typer.Option(help="Remove anchor model from Ollama after run completes.")
+    ] = True,
     anchor_path: Annotated[Path, typer.Option()] = Path("data/anchor_100.jsonl"),
     manifest_path: Annotated[Path, typer.Option()] = Path("configs/models_4gb.yaml"),
     prompts_path: Annotated[Path, typer.Option()] = Path("configs/prompts.yaml"),
@@ -633,8 +653,8 @@ def run_anchor(
             poll_interval_ms=settings.fmos_vram_poll_interval_ms,
         )
         runner = _build_runner(settings, mon)
+        active_tag: str | None = None
         try:
-            active_tag: str | None = None
             if settings.fmos_local_backend == "ollama":
                 active_tag = (
                     ollama_pull_model(src.ollama_ref, ollama_host=settings.ollama_host, source=src)
@@ -674,6 +694,11 @@ def run_anchor(
                 f"({cnt} rows, 0 errors)"
             )
         finally:
+            if settings.fmos_local_backend == "ollama":
+                if cleanup:
+                    ollama_cleanup_source(src, active_tag, ollama_host=settings.ollama_host)
+                elif active_tag:
+                    ollama_unload_model(active_tag, ollama_host=settings.ollama_host)
             await runner.aclose()
             mon.shutdown()
 
@@ -689,6 +714,9 @@ def train_encoder_cmd(
     ground_truth: Annotated[
         Path, typer.Option()
     ] = Path("data/ground_truth/ground_truth_qwen3.5_9b.jsonl"),
+    cleanup: Annotated[
+        bool, typer.Option(help="Remove encoder checkpoints & HF cache after Test evaluation.")
+    ] = True,
     max_gpu_temp_c: Annotated[float, typer.Option()] = 75.0,
 ) -> None:
     """Partner A Step 5a (Phase 2): Fine-tune DeBERTa-v3-small / ModernBERT-base & eval on Test."""
@@ -701,6 +729,8 @@ def train_encoder_cmd(
             encoder_id=enc_id,
             primary_ground_truth_jsonl=ground_truth,
             max_gpu_temp_c=max_gpu_temp_c,
+            cleanup_checkpoints=cleanup,
+            cleanup_models=cleanup,
         )
         cnt, errs = validate_routing_jsonl(out_path)
         if errs or cnt != 945:
@@ -721,11 +751,16 @@ def train_qlora_cmd(
     export_ollama_quants: Annotated[
         bool, typer.Option(help="Also CPU-merge & quantize Q4_K_M/Q3_K_M/Q2_K into Ollama.")
     ] = True,
+    cleanup: Annotated[
+        bool,
+        typer.Option(help="Remove QLoRA adapters, HF weights, & Ollama GGUF tags after use."),
+    ] = True,
     max_gpu_temp_c: Annotated[float, typer.Option()] = 75.0,
 ) -> None:
     """Partner A Step 5b (Phase 2): 4-bit QLoRA training, Test eval & optional GGUF quant sweeps."""
     from src.router.train_qlora import (
         QLORA_CANDIDATES,
+        cleanup_qlora_artifacts,
         evaluate_qlora_peft_on_test,
         export_qlora_to_ollama_quants,
         train_4class_qlora,
@@ -734,108 +769,124 @@ def train_qlora_cmd(
     settings = LocalHarnessSettings()
     selected = _parse_csv(models) or list(QLORA_CANDIDATES.keys())
     for mid in selected:
-        existing_adapter = Path("models/qlora") / f"{mid}_adapter" / "final"
-        if (existing_adapter / "adapter_model.safetensors").exists():
+        created_tags: dict[str, str] = {}
+        try:
+            existing_adapter = Path("models/qlora") / f"{mid}_adapter" / "final"
+            if (existing_adapter / "adapter_model.safetensors").exists():
+                console.print(
+                    f"[green]Reusing existing QLoRA adapter:[/green] {existing_adapter}"
+                )
+                adapter_dir = existing_adapter
+            else:
+                console.print(
+                    f"[bold cyan]Training 4-bit QLoRA adapter:[/bold cyan] {mid} ({template_id})"
+                )
+                adapter_dir = train_4class_qlora(
+                    model_id=mid,
+                    primary_ground_truth_jsonl=ground_truth,
+                    template_id=template_id,
+                    max_gpu_temp_c=max_gpu_temp_c,
+                )
             console.print(
-                f"[green]Reusing existing QLoRA adapter:[/green] {existing_adapter}"
+                f"[green]Adapter saved:[/green] {adapter_dir}. Running 945-prompt NF4 Test..."
             )
-            adapter_dir = existing_adapter
-        else:
-            console.print(
-                f"[bold cyan]Training 4-bit QLoRA adapter:[/bold cyan] {mid} ({template_id})"
-            )
-            adapter_dir = train_4class_qlora(
+            out_path = evaluate_qlora_peft_on_test(
                 model_id=mid,
+                adapter_dir=adapter_dir,
                 primary_ground_truth_jsonl=ground_truth,
                 template_id=template_id,
                 max_gpu_temp_c=max_gpu_temp_c,
             )
-        console.print(
-            f"[green]Adapter saved:[/green] {adapter_dir}. Running 945-prompt NF4 Test..."
-        )
-        out_path = evaluate_qlora_peft_on_test(
-            model_id=mid,
-            adapter_dir=adapter_dir,
-            primary_ground_truth_jsonl=ground_truth,
-            template_id=template_id,
-            max_gpu_temp_c=max_gpu_temp_c,
-        )
-        cnt, errs = validate_routing_jsonl(out_path)
-        if errs or cnt != 945:
-            console.print(f"[red]QLoRA NF4 Test validation error:[/red] {errs[:5]}")
-            raise typer.Exit(code=1)
-        console.print(f"[bold green]Validated NF4 QLoRA[/bold green] {out_path} ({cnt} rows)")
+            cnt, errs = validate_routing_jsonl(out_path)
+            if errs or cnt != 945:
+                console.print(f"[red]QLoRA NF4 Test validation error:[/red] {errs[:5]}")
+                raise typer.Exit(code=1)
+            console.print(f"[bold green]Validated NF4 QLoRA[/bold green] {out_path} ({cnt} rows)")
 
-        if export_ollama_quants:
-            console.print(f"[cyan]CPU FP16 merge & Ollama quantize ({mid})...[/cyan]")
-            created = export_qlora_to_ollama_quants(
-                model_id=mid,
-                adapter_dir=adapter_dir,
-                merged_fp16_dir=Path("models/qlora") / f"{mid}_merged_fp16",
-                ollama_host=settings.ollama_host,
-            )
-            console.print(f"  Created Ollama QLoRA tags: {created}")
-            if created:
-                test_recs = read_dataset_jsonl(Path("data/locked_test_945.jsonl"))
+            if export_ollama_quants:
+                console.print(f"[cyan]CPU FP16 merge & Ollama quantize ({mid})...[/cyan]")
+                created_tags = export_qlora_to_ollama_quants(
+                    model_id=mid,
+                    adapter_dir=adapter_dir,
+                    merged_fp16_dir=Path("models/qlora") / f"{mid}_merged_fp16",
+                    ollama_host=settings.ollama_host,
+                )
+                console.print(f"  Created Ollama QLoRA tags: {created_tags}")
+                if created_tags:
+                    test_recs = read_dataset_jsonl(Path("data/locked_test_945.jsonl"))
 
-                async def _eval_gguf_quants(
-                    tags: dict[str, str],
-                    model_name: str,
-                    recs: list[object],
-                ) -> None:
-                    mon = HardwareMonitor(
-                        gpu_index=settings.fmos_gpu_index,
-                        poll_interval_ms=settings.fmos_vram_poll_interval_ms,
-                    )
-                    runner = _build_runner(settings, mon)
-                    try:
-                        for qname, tag in tags.items():
-                            q_out = (
-                                settings.machine_results_dir
-                                / f"test_{model_name}_{qname}_qlora_thinkoff_{template_id}.jsonl"
-                            )
-                            console.print(f"  Sweeping QLoRA GGUF {model_name} {qname} ({tag})...")
+                    async def _eval_gguf_quants(
+                        tags: dict[str, str],
+                        model_name: str,
+                        recs: list[object],
+                    ) -> None:
+                        mon = HardwareMonitor(
+                            gpu_index=settings.fmos_gpu_index,
+                            poll_interval_ms=settings.fmos_vram_poll_interval_ms,
+                        )
+                        runner = _build_runner(settings, mon)
+                        try:
+                            for qname, tag in tags.items():
+                                fname = (
+                                    f"test_{model_name}_{qname}_qlora_"
+                                    f"thinkoff_{template_id}.jsonl"
+                                )
+                                q_out = settings.machine_results_dir / fname
+                                console.print(
+                                    f"  Sweeping QLoRA GGUF {model_name} {qname} ({tag})..."
+                                )
 
-                            def _q_cb(done: int, total: int, _pid: str) -> None:
-                                if done % 200 == 0 or done == total:
-                                    tc = mon.sample_temp_c()
-                                    ts = f" | GPU {tc:.0f}C" if tc is not None else ""
-                                    console.print(f"    progress: {done}/{total}{ts}")
+                                def _q_cb(done: int, total: int, _pid: str) -> None:
+                                    if done % 200 == 0 or done == total:
+                                        tc = mon.sample_temp_c()
+                                        ts = f" | GPU {tc:.0f}C" if tc is not None else ""
+                                        console.print(f"    progress: {done}/{total}{ts}")
 
-                            await run_local_router_sweep(
-                                records=recs,  # type: ignore[arg-type]
-                                runner=runner,
-                                settings=settings,
-                                model_id=model_name,
-                                quant_level=qname,
-                                manifest_path=Path("configs/models_4gb.yaml"),
-                                prompts_path=Path("configs/prompts.yaml"),
-                                template_id=template_id,
-                                adaptation_mode="qlora",
-                                reasoning_effort=ReasoningEffort.OFF,
-                                output_path=q_out,
-                                monitor=mon,
-                                split_tag="test",
-                                model_tag_override=tag,
-                                warmup=True,
-                                cooldown_ms=150,
-                                batch_rest_every=40,
-                                batch_rest_s=6.0,
-                                max_gpu_temp_c=max_gpu_temp_c,
-                                resume_gpu_temp_c=68.0,
-                                progress_callback=_q_cb,
-                            )
-                            q_cnt, q_errs = validate_routing_jsonl(q_out)
-                            if q_errs or q_cnt != len(recs):
-                                raise RuntimeError(f"QLoRA GGUF validation failed: {q_errs[:5]}")
-                            console.print(f"    [green]Validated[/green] {q_out.name} ({q_cnt})")
-                            ollama_unload_model(tag, ollama_host=settings.ollama_host)
-                            ollama_remove_model(tag, ollama_host=settings.ollama_host)
-                    finally:
-                        await runner.aclose()
-                        mon.shutdown()
+                                await run_local_router_sweep(
+                                    records=recs,  # type: ignore[arg-type]
+                                    runner=runner,
+                                    settings=settings,
+                                    model_id=model_name,
+                                    quant_level=qname,
+                                    manifest_path=Path("configs/models_4gb.yaml"),
+                                    prompts_path=Path("configs/prompts.yaml"),
+                                    template_id=template_id,
+                                    adaptation_mode="qlora",
+                                    reasoning_effort=ReasoningEffort.OFF,
+                                    output_path=q_out,
+                                    monitor=mon,
+                                    split_tag="test",
+                                    model_tag_override=tag,
+                                    warmup=True,
+                                    cooldown_ms=150,
+                                    batch_rest_every=40,
+                                    batch_rest_s=6.0,
+                                    max_gpu_temp_c=max_gpu_temp_c,
+                                    resume_gpu_temp_c=68.0,
+                                    progress_callback=_q_cb,
+                                )
+                                q_cnt, q_errs = validate_routing_jsonl(q_out)
+                                if q_errs or q_cnt != len(recs):
+                                    raise RuntimeError(
+                                        f"QLoRA GGUF validation failed: {q_errs[:5]}"
+                                    )
+                                console.print(
+                                    f"    [green]Validated[/green] {q_out.name} ({q_cnt})"
+                                )
+                                ollama_unload_model(tag, ollama_host=settings.ollama_host)
+                                if cleanup:
+                                    ollama_remove_model(tag, ollama_host=settings.ollama_host)
+                        finally:
+                            await runner.aclose()
+                            mon.shutdown()
 
-                asyncio.run(_eval_gguf_quants(created, mid, list(test_recs)))
+                    asyncio.run(_eval_gguf_quants(created_tags, mid, list(test_recs)))
+        finally:
+            if cleanup:
+                for tag in created_tags.values():
+                    ollama_unload_model(tag, ollama_host=settings.ollama_host)
+                    ollama_remove_model(tag, ollama_host=settings.ollama_host)
+                cleanup_qlora_artifacts(mid, purge_hf_cache=True)
 
 
 def main() -> None:

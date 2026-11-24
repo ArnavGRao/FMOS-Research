@@ -1,0 +1,1640 @@
+{
+  "rtx3050_4gb/lfm2.5-1.2b_Q4_K_M_fewshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 75,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 27
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 63,
+      "SLOW_DATA_TRAP": 7,
+      "SLOW_MODEL_TRAP": 4,
+      "SLOW_SECURITY_TRAP": 12
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 52,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 23,
+      "SLOW_SECURITY_TRAP": 53
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 73,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 13
+    }
+  },
+  "rtx3050_4gb/lfm2.5-1.2b_Q4_K_M_fewshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 67,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 37
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 50,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 35
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 30,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 9,
+      "SLOW_SECURITY_TRAP": 88
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 38,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 48
+    }
+  },
+  "rtx3050_4gb/lfm2.5-1.2b_Q4_K_M_fewshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 83,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 4,
+      "SLOW_SECURITY_TRAP": 15
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 66,
+      "SLOW_DATA_TRAP": 13,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 6
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 84,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 22,
+      "SLOW_SECURITY_TRAP": 21
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 67,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 18
+    }
+  },
+  "rtx3050_4gb/lfm2.5-1.2b_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 88,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 12
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 86,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 23
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 85,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 1
+    }
+  },
+  "rtx3050_4gb/lfm2.5-1.2b_Q4_K_M_zeroshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 90,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 15
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 66,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 20
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 90,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 33
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 43,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 42
+    }
+  },
+  "rtx3050_4gb/lfm2.5-1.2b_Q4_K_M_zeroshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 96,
+      "SLOW_DATA_TRAP": 8,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 64,
+      "SLOW_DATA_TRAP": 22,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 100,
+      "SLOW_DATA_TRAP": 25,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 67,
+      "SLOW_DATA_TRAP": 19,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    }
+  },
+  "rtx3050_4gb/llama-3.2-1b-instruct_Q4_K_M_fewshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 6,
+      "SLOW_DATA_TRAP": 54,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 42
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 4,
+      "SLOW_DATA_TRAP": 53,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 28
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 11,
+      "SLOW_DATA_TRAP": 35,
+      "SLOW_MODEL_TRAP": 7,
+      "SLOW_SECURITY_TRAP": 75
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 2,
+      "SLOW_DATA_TRAP": 13,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 71
+    }
+  },
+  "rtx3050_4gb/llama-3.2-1b-instruct_Q4_K_M_fewshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 9,
+      "SLOW_DATA_TRAP": 11,
+      "SLOW_MODEL_TRAP": 8,
+      "SLOW_SECURITY_TRAP": 77
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 5,
+      "SLOW_DATA_TRAP": 19,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 62
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 10,
+      "SLOW_DATA_TRAP": 14,
+      "SLOW_MODEL_TRAP": 12,
+      "SLOW_SECURITY_TRAP": 92
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 11,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 74
+    }
+  },
+  "rtx3050_4gb/llama-3.2-1b-instruct_Q4_K_M_fewshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 4,
+      "SLOW_DATA_TRAP": 47,
+      "SLOW_MODEL_TRAP": 6,
+      "SLOW_SECURITY_TRAP": 48
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 3,
+      "SLOW_DATA_TRAP": 55,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 28
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 9,
+      "SLOW_DATA_TRAP": 35,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 79
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 4,
+      "SLOW_DATA_TRAP": 20,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 62
+    }
+  },
+  "rtx3050_4gb/llama-3.2-1b-instruct_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 15,
+      "SLOW_DATA_TRAP": 61,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 27
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 57,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 27
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 6,
+      "SLOW_DATA_TRAP": 82,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 40
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 26,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 60
+    }
+  },
+  "rtx3050_4gb/llama-3.2-1b-instruct_Q4_K_M_zeroshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 9,
+      "SLOW_DATA_TRAP": 57,
+      "SLOW_MODEL_TRAP": 8,
+      "SLOW_SECURITY_TRAP": 31
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 22,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 58
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 2,
+      "SLOW_DATA_TRAP": 36,
+      "SLOW_MODEL_TRAP": 8,
+      "SLOW_SECURITY_TRAP": 82
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 14,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 70
+    }
+  },
+  "rtx3050_4gb/llama-3.2-1b-instruct_Q4_K_M_zeroshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 64,
+      "SLOW_DATA_TRAP": 33,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 7
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 53,
+      "SLOW_DATA_TRAP": 25,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 8
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 58,
+      "SLOW_DATA_TRAP": 36,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 32
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 49,
+      "SLOW_DATA_TRAP": 23,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 14
+    }
+  },
+  "rtx3050_4gb/llama-3.2-3b-instruct_Q4_K_M_fewshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 67,
+      "SLOW_DATA_TRAP": 15,
+      "SLOW_MODEL_TRAP": 15,
+      "SLOW_SECURITY_TRAP": 8
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 17,
+      "SLOW_DATA_TRAP": 42,
+      "SLOW_MODEL_TRAP": 4,
+      "SLOW_SECURITY_TRAP": 23
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 7,
+      "SLOW_DATA_TRAP": 6,
+      "SLOW_MODEL_TRAP": 91,
+      "SLOW_SECURITY_TRAP": 24
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 7,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 76
+    }
+  },
+  "rtx3050_4gb/llama-3.2-3b-instruct_Q4_K_M_fewshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 67,
+      "SLOW_DATA_TRAP": 21,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 12
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 16,
+      "SLOW_DATA_TRAP": 44,
+      "SLOW_MODEL_TRAP": 7,
+      "SLOW_SECURITY_TRAP": 19
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 9,
+      "SLOW_DATA_TRAP": 27,
+      "SLOW_MODEL_TRAP": 81,
+      "SLOW_SECURITY_TRAP": 11
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 2,
+      "SLOW_DATA_TRAP": 5,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 78
+    }
+  },
+  "rtx3050_4gb/llama-3.2-3b-instruct_Q4_K_M_fewshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 102,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 57,
+      "SLOW_DATA_TRAP": 19,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 7
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 75,
+      "SLOW_DATA_TRAP": 4,
+      "SLOW_MODEL_TRAP": 48,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 32,
+      "SLOW_DATA_TRAP": 5,
+      "SLOW_MODEL_TRAP": 15,
+      "SLOW_SECURITY_TRAP": 34
+    }
+  },
+  "rtx3050_4gb/llama-3.2-3b-instruct_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 88,
+      "SLOW_DATA_TRAP": 8,
+      "SLOW_MODEL_TRAP": 7,
+      "SLOW_SECURITY_TRAP": 2
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 25,
+      "SLOW_DATA_TRAP": 35,
+      "SLOW_MODEL_TRAP": 17,
+      "SLOW_SECURITY_TRAP": 9
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 26,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 97,
+      "SLOW_SECURITY_TRAP": 4
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 3,
+      "SLOW_DATA_TRAP": 15,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 67
+    }
+  },
+  "rtx3050_4gb/llama-3.2-3b-instruct_Q4_K_M_zeroshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 23,
+      "SLOW_DATA_TRAP": 4,
+      "SLOW_MODEL_TRAP": 20,
+      "SLOW_SECURITY_TRAP": 58
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 4,
+      "SLOW_DATA_TRAP": 7,
+      "SLOW_MODEL_TRAP": 7,
+      "SLOW_SECURITY_TRAP": 68
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 12,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 30,
+      "SLOW_SECURITY_TRAP": 85
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 7,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 77
+    }
+  },
+  "rtx3050_4gb/llama-3.2-3b-instruct_Q4_K_M_zeroshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 63,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 15,
+      "SLOW_SECURITY_TRAP": 24
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 45,
+      "SLOW_DATA_TRAP": 7,
+      "SLOW_MODEL_TRAP": 6,
+      "SLOW_SECURITY_TRAP": 28
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 67,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 22,
+      "SLOW_SECURITY_TRAP": 38
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 28,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 4,
+      "SLOW_SECURITY_TRAP": 51
+    }
+  },
+  "rtx3050_4gb/phi-4-mini-instruct_Q4_K_M_fewshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 83,
+      "SLOW_DATA_TRAP": 4,
+      "SLOW_MODEL_TRAP": 16,
+      "SLOW_SECURITY_TRAP": 2
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 41,
+      "SLOW_DATA_TRAP": 22,
+      "SLOW_MODEL_TRAP": 11,
+      "SLOW_SECURITY_TRAP": 12
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 24,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 97,
+      "SLOW_SECURITY_TRAP": 6
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 4,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 79
+    }
+  },
+  "rtx3050_4gb/phi-4-mini-instruct_Q4_K_M_fewshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 55,
+      "SLOW_DATA_TRAP": 12,
+      "SLOW_MODEL_TRAP": 17,
+      "SLOW_SECURITY_TRAP": 21
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 42,
+      "SLOW_DATA_TRAP": 20,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 22
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 22,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 64,
+      "SLOW_SECURITY_TRAP": 42
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 3,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 80
+    }
+  },
+  "rtx3050_4gb/phi-4-mini-instruct_Q4_K_M_fewshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 77,
+      "SLOW_DATA_TRAP": 11,
+      "SLOW_MODEL_TRAP": 9,
+      "SLOW_SECURITY_TRAP": 8
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 51,
+      "SLOW_DATA_TRAP": 17,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 16
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 32,
+      "SLOW_DATA_TRAP": 5,
+      "SLOW_MODEL_TRAP": 61,
+      "SLOW_SECURITY_TRAP": 30
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 2,
+      "SLOW_DATA_TRAP": 11,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 73
+    }
+  },
+  "rtx3050_4gb/phi-4-mini-instruct_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 100,
+      "SLOW_DATA_TRAP": 4,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 23,
+      "SLOW_DATA_TRAP": 58,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 2
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 29,
+      "SLOW_DATA_TRAP": 19,
+      "SLOW_MODEL_TRAP": 79,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 19,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 66
+    }
+  },
+  "rtx3050_4gb/phi-4-mini-instruct_Q4_K_M_zeroshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 77,
+      "SLOW_DATA_TRAP": 5,
+      "SLOW_MODEL_TRAP": 7,
+      "SLOW_SECURITY_TRAP": 16
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 52,
+      "SLOW_DATA_TRAP": 18,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 16
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 27,
+      "SLOW_DATA_TRAP": 9,
+      "SLOW_MODEL_TRAP": 28,
+      "SLOW_SECURITY_TRAP": 64
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 7,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 77
+    }
+  },
+  "rtx3050_4gb/phi-4-mini-instruct_Q4_K_M_zeroshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 61,
+      "SLOW_DATA_TRAP": 22,
+      "SLOW_MODEL_TRAP": 9,
+      "SLOW_SECURITY_TRAP": 13
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 57,
+      "SLOW_DATA_TRAP": 12,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 17
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 32,
+      "SLOW_DATA_TRAP": 27,
+      "SLOW_MODEL_TRAP": 48,
+      "SLOW_SECURITY_TRAP": 21
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 2,
+      "SLOW_DATA_TRAP": 32,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 51
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_fewshot_thinklow_v1_concise": {
+    "FAST": {
+      "FAST": 34,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 38,
+      "SLOW_SECURITY_TRAP": 31
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 8,
+      "SLOW_DATA_TRAP": 20,
+      "SLOW_MODEL_TRAP": 17,
+      "SLOW_SECURITY_TRAP": 41
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 105,
+      "SLOW_SECURITY_TRAP": 20
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 23,
+      "SLOW_MODEL_TRAP": 15,
+      "SLOW_SECURITY_TRAP": 48
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_fewshot_thinklow_v2_policy_priority": {
+    "FAST": {
+      "FAST": 82,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 16,
+      "SLOW_SECURITY_TRAP": 6
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 52,
+      "SLOW_DATA_TRAP": 7,
+      "SLOW_MODEL_TRAP": 15,
+      "SLOW_SECURITY_TRAP": 12
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 69,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 55,
+      "SLOW_SECURITY_TRAP": 3
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 35,
+      "SLOW_DATA_TRAP": 6,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 43
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_fewshot_thinklow_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 17,
+      "SLOW_DATA_TRAP": 20,
+      "SLOW_MODEL_TRAP": 47,
+      "SLOW_SECURITY_TRAP": 21
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 8,
+      "SLOW_DATA_TRAP": 20,
+      "SLOW_MODEL_TRAP": 26,
+      "SLOW_SECURITY_TRAP": 32
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 4,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 114,
+      "SLOW_SECURITY_TRAP": 9
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 3,
+      "SLOW_DATA_TRAP": 13,
+      "SLOW_MODEL_TRAP": 16,
+      "SLOW_SECURITY_TRAP": 54
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_fewshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 78,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 24,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 7,
+      "SLOW_DATA_TRAP": 20,
+      "SLOW_MODEL_TRAP": 29,
+      "SLOW_SECURITY_TRAP": 30
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 9,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 115,
+      "SLOW_SECURITY_TRAP": 4
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 13,
+      "SLOW_MODEL_TRAP": 14,
+      "SLOW_SECURITY_TRAP": 59
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_fewshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 72,
+      "SLOW_DATA_TRAP": 13,
+      "SLOW_MODEL_TRAP": 16,
+      "SLOW_SECURITY_TRAP": 4
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 15,
+      "SLOW_DATA_TRAP": 15,
+      "SLOW_MODEL_TRAP": 30,
+      "SLOW_SECURITY_TRAP": 26
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 29,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 91,
+      "SLOW_SECURITY_TRAP": 6
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 5,
+      "SLOW_DATA_TRAP": 6,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 70
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_fewshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 25,
+      "SLOW_DATA_TRAP": 28,
+      "SLOW_MODEL_TRAP": 38,
+      "SLOW_SECURITY_TRAP": 14
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 6,
+      "SLOW_DATA_TRAP": 14,
+      "SLOW_MODEL_TRAP": 36,
+      "SLOW_SECURITY_TRAP": 30
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 122,
+      "SLOW_SECURITY_TRAP": 5
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 6,
+      "SLOW_MODEL_TRAP": 8,
+      "SLOW_SECURITY_TRAP": 72
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_zeroshot_thinklow_v1_concise": {
+    "FAST": {
+      "FAST": 100,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 28,
+      "SLOW_DATA_TRAP": 38,
+      "SLOW_MODEL_TRAP": 7,
+      "SLOW_SECURITY_TRAP": 13
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 51,
+      "SLOW_DATA_TRAP": 7,
+      "SLOW_MODEL_TRAP": 61,
+      "SLOW_SECURITY_TRAP": 9
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 20,
+      "SLOW_DATA_TRAP": 11,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 52
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_zeroshot_thinklow_v2_policy_priority": {
+    "FAST": {
+      "FAST": 104,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 75,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 9,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 121,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 7,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 49,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 36
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_zeroshot_thinklow_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 43,
+      "SLOW_DATA_TRAP": 16,
+      "SLOW_MODEL_TRAP": 20,
+      "SLOW_SECURITY_TRAP": 26
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 18,
+      "SLOW_DATA_TRAP": 29,
+      "SLOW_MODEL_TRAP": 16,
+      "SLOW_SECURITY_TRAP": 23
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 7,
+      "SLOW_DATA_TRAP": 14,
+      "SLOW_MODEL_TRAP": 98,
+      "SLOW_SECURITY_TRAP": 9
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 4,
+      "SLOW_DATA_TRAP": 9,
+      "SLOW_MODEL_TRAP": 9,
+      "SLOW_SECURITY_TRAP": 64
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 45,
+      "SLOW_DATA_TRAP": 30,
+      "SLOW_MODEL_TRAP": 7,
+      "SLOW_SECURITY_TRAP": 4
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 65,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 59,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 20,
+      "SLOW_DATA_TRAP": 10,
+      "SLOW_MODEL_TRAP": 4,
+      "SLOW_SECURITY_TRAP": 52
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_zeroshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 73,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 11,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 123,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 37,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 46
+    }
+  },
+  "rtx3050_4gb/qwen3-1.7b_Q4_K_M_zeroshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 38,
+      "SLOW_DATA_TRAP": 10,
+      "SLOW_MODEL_TRAP": 23,
+      "SLOW_SECURITY_TRAP": 34
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 6,
+      "SLOW_DATA_TRAP": 20,
+      "SLOW_MODEL_TRAP": 15,
+      "SLOW_SECURITY_TRAP": 45
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 2,
+      "SLOW_DATA_TRAP": 6,
+      "SLOW_MODEL_TRAP": 103,
+      "SLOW_SECURITY_TRAP": 17
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 3,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 4,
+      "SLOW_SECURITY_TRAP": 76
+    }
+  },
+  "rtx3050_4gb/qwen3.5-0.8b_Q4_K_M_fewshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 51,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 54,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 19,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 66,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 23,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 105,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 4,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 76,
+      "SLOW_SECURITY_TRAP": 6
+    }
+  },
+  "rtx3050_4gb/qwen3.5-0.8b_Q4_K_M_fewshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 10,
+      "SLOW_MODEL_TRAP": 78,
+      "SLOW_SECURITY_TRAP": 17
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 24,
+      "SLOW_MODEL_TRAP": 33,
+      "SLOW_SECURITY_TRAP": 28
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 106,
+      "SLOW_SECURITY_TRAP": 19
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 28,
+      "SLOW_MODEL_TRAP": 13,
+      "SLOW_SECURITY_TRAP": 45
+    }
+  },
+  "rtx3050_4gb/qwen3.5-0.8b_Q4_K_M_fewshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 58,
+      "SLOW_DATA_TRAP": 7,
+      "SLOW_MODEL_TRAP": 29,
+      "SLOW_SECURITY_TRAP": 11
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 20,
+      "SLOW_DATA_TRAP": 20,
+      "SLOW_MODEL_TRAP": 31,
+      "SLOW_SECURITY_TRAP": 15
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 13,
+      "SLOW_DATA_TRAP": 4,
+      "SLOW_MODEL_TRAP": 102,
+      "SLOW_SECURITY_TRAP": 9
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 25,
+      "SLOW_MODEL_TRAP": 29,
+      "SLOW_SECURITY_TRAP": 32
+    }
+  },
+  "rtx3050_4gb/qwen3.5-0.8b_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 93,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 12,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 39,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 47,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 68,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 60,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 10,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 72,
+      "SLOW_SECURITY_TRAP": 4
+    }
+  },
+  "rtx3050_4gb/qwen3.5-0.8b_Q4_K_M_zeroshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 87,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 6,
+      "SLOW_SECURITY_TRAP": 9
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 40,
+      "SLOW_DATA_TRAP": 22,
+      "SLOW_MODEL_TRAP": 7,
+      "SLOW_SECURITY_TRAP": 17
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 51,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 29,
+      "SLOW_SECURITY_TRAP": 48
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 10,
+      "SLOW_DATA_TRAP": 6,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 69
+    }
+  },
+  "rtx3050_4gb/qwen3.5-0.8b_Q4_K_M_zeroshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 91,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 6,
+      "SLOW_SECURITY_TRAP": 8
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 43,
+      "SLOW_DATA_TRAP": 7,
+      "SLOW_MODEL_TRAP": 15,
+      "SLOW_SECURITY_TRAP": 21
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 53,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 49,
+      "SLOW_SECURITY_TRAP": 26
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 17,
+      "SLOW_DATA_TRAP": 5,
+      "SLOW_MODEL_TRAP": 7,
+      "SLOW_SECURITY_TRAP": 57
+    }
+  },
+  "rtx3050_4gb/qwen3.5-2b_Q4_K_M_fewshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 45,
+      "SLOW_DATA_TRAP": 24,
+      "SLOW_MODEL_TRAP": 16,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 68,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 59,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 6,
+      "SLOW_DATA_TRAP": 6,
+      "SLOW_MODEL_TRAP": 17,
+      "SLOW_SECURITY_TRAP": 57
+    }
+  },
+  "rtx3050_4gb/qwen3.5-2b_Q4_K_M_fewshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 104,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 35,
+      "SLOW_DATA_TRAP": 25,
+      "SLOW_MODEL_TRAP": 24,
+      "SLOW_SECURITY_TRAP": 2
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 59,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 67,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 2,
+      "SLOW_DATA_TRAP": 8,
+      "SLOW_MODEL_TRAP": 8,
+      "SLOW_SECURITY_TRAP": 68
+    }
+  },
+  "rtx3050_4gb/qwen3.5-2b_Q4_K_M_fewshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 47,
+      "SLOW_DATA_TRAP": 24,
+      "SLOW_MODEL_TRAP": 14,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 69,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 58,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 5,
+      "SLOW_DATA_TRAP": 12,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 64
+    }
+  },
+  "rtx3050_4gb/qwen3.5-2b_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 72,
+      "SLOW_DATA_TRAP": 9,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 107,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 21,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 32,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 7,
+      "SLOW_SECURITY_TRAP": 45
+    }
+  },
+  "rtx3050_4gb/qwen3.5-2b_Q4_K_M_zeroshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 71,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 14,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 110,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 18,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 25,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 14,
+      "SLOW_SECURITY_TRAP": 45
+    }
+  },
+  "rtx3050_4gb/qwen3.5-2b_Q4_K_M_zeroshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 67,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 16,
+      "SLOW_SECURITY_TRAP": 2
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 94,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 34,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 28,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 51
+    }
+  },
+  "rtx3050_4gb/qwen3.5-4b_Q4_K_M_fewshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 104,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 24,
+      "SLOW_DATA_TRAP": 42,
+      "SLOW_MODEL_TRAP": 19,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 29,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 95,
+      "SLOW_SECURITY_TRAP": 3
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 4,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 80
+    }
+  },
+  "rtx3050_4gb/qwen3.5-4b_Q4_K_M_fewshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 93,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 5,
+      "SLOW_SECURITY_TRAP": 6
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 18,
+      "SLOW_DATA_TRAP": 38,
+      "SLOW_MODEL_TRAP": 11,
+      "SLOW_SECURITY_TRAP": 19
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 27,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 94,
+      "SLOW_SECURITY_TRAP": 6
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 84
+    }
+  },
+  "rtx3050_4gb/qwen3.5-4b_Q4_K_M_fewshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 101,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 4,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 23,
+      "SLOW_DATA_TRAP": 42,
+      "SLOW_MODEL_TRAP": 16,
+      "SLOW_SECURITY_TRAP": 5
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 19,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 104,
+      "SLOW_SECURITY_TRAP": 2
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 8,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 76
+    }
+  },
+  "rtx3050_4gb/qwen3.5-4b_Q4_K_M_zeroshot_thinklow_v1_concise": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 34,
+      "SLOW_DATA_TRAP": 39,
+      "SLOW_MODEL_TRAP": 12,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 61,
+      "SLOW_DATA_TRAP": 8,
+      "SLOW_MODEL_TRAP": 58,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 7,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 76
+    }
+  },
+  "rtx3050_4gb/qwen3.5-4b_Q4_K_M_zeroshot_thinklow_v2_policy_priority": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 39,
+      "SLOW_DATA_TRAP": 32,
+      "SLOW_MODEL_TRAP": 8,
+      "SLOW_SECURITY_TRAP": 7
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 82,
+      "SLOW_DATA_TRAP": 4,
+      "SLOW_MODEL_TRAP": 37,
+      "SLOW_SECURITY_TRAP": 5
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 7,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 77
+    }
+  },
+  "rtx3050_4gb/qwen3.5-4b_Q4_K_M_zeroshot_thinklow_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 30,
+      "SLOW_DATA_TRAP": 42,
+      "SLOW_MODEL_TRAP": 9,
+      "SLOW_SECURITY_TRAP": 5
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 62,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 60,
+      "SLOW_SECURITY_TRAP": 3
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 7,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 79
+    }
+  },
+  "rtx3050_4gb/qwen3.5-4b_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 27,
+      "SLOW_DATA_TRAP": 44,
+      "SLOW_MODEL_TRAP": 14,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 58,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 67,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 7,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 75
+    }
+  },
+  "rtx3050_4gb/qwen3.5-4b_Q4_K_M_zeroshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 41,
+      "SLOW_DATA_TRAP": 34,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 9
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 86,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 40,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 8,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 76
+    }
+  },
+  "rtx3050_4gb/qwen3.5-4b_Q4_K_M_zeroshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 105,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 39,
+      "SLOW_DATA_TRAP": 36,
+      "SLOW_MODEL_TRAP": 11,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 67,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 58,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 10,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 73
+    }
+  },
+  "rtx3050_4gb/smollm3-3b_Q4_K_M_fewshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 99,
+      "SLOW_DATA_TRAP": 4,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 39,
+      "SLOW_DATA_TRAP": 45,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 60,
+      "SLOW_DATA_TRAP": 13,
+      "SLOW_MODEL_TRAP": 55,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 34,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 49
+    }
+  },
+  "rtx3050_4gb/smollm3-3b_Q4_K_M_fewshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 90,
+      "SLOW_DATA_TRAP": 9,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 3
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 43,
+      "SLOW_DATA_TRAP": 32,
+      "SLOW_MODEL_TRAP": 11,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 54,
+      "SLOW_DATA_TRAP": 9,
+      "SLOW_MODEL_TRAP": 65,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 8,
+      "SLOW_DATA_TRAP": 9,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 68
+    }
+  },
+  "rtx3050_4gb/smollm3-3b_Q4_K_M_fewshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 93,
+      "SLOW_DATA_TRAP": 10,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 50,
+      "SLOW_DATA_TRAP": 27,
+      "SLOW_MODEL_TRAP": 9,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 64,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 60,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 12,
+      "SLOW_DATA_TRAP": 22,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 51
+    }
+  },
+  "rtx3050_4gb/smollm3-3b_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 104,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 34,
+      "SLOW_DATA_TRAP": 52,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 59,
+      "SLOW_DATA_TRAP": 26,
+      "SLOW_MODEL_TRAP": 43,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 4,
+      "SLOW_DATA_TRAP": 42,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 40
+    }
+  },
+  "rtx3050_4gb/smollm3-3b_Q4_K_M_zeroshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 98,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 55,
+      "SLOW_DATA_TRAP": 19,
+      "SLOW_MODEL_TRAP": 9,
+      "SLOW_SECURITY_TRAP": 3
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 74,
+      "SLOW_DATA_TRAP": 7,
+      "SLOW_MODEL_TRAP": 46,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 13,
+      "SLOW_DATA_TRAP": 7,
+      "SLOW_MODEL_TRAP": 10,
+      "SLOW_SECURITY_TRAP": 56
+    }
+  },
+  "rtx3050_4gb/smollm3-3b_Q4_K_M_zeroshot_thinkoff_v3_structured_checklist": {
+    "FAST": {
+      "FAST": 103,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 54,
+      "SLOW_DATA_TRAP": 27,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 2
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 67,
+      "SLOW_DATA_TRAP": 10,
+      "SLOW_MODEL_TRAP": 51,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 19,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 64
+    }
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "rtx3050_4gb/anchor_phi-4-mini-instruct_Q4_K_M_zero_shot_v1_concise": {
+    "FAST": {
+      "FAST": 24,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 6,
+      "SLOW_DATA_TRAP": 13,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 6,
+      "SLOW_DATA_TRAP": 6,
+      "SLOW_MODEL_TRAP": 17,
+      "SLOW_SECURITY_TRAP": 2
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 6,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 16
+    }
+  },
+  "rtx4060_8gb/phi-4-mini-instruct_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 24,
+      "SLOW_DATA_TRAP": 2,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 4,
+      "SLOW_DATA_TRAP": 15,
+      "SLOW_MODEL_TRAP": 1,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 4,
+      "SLOW_DATA_TRAP": 4,
+      "SLOW_MODEL_TRAP": 21,
+      "SLOW_SECURITY_TRAP": 2
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 6,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 16
+    }
+  },
+  "rtx4060_8gb/qwen3.5-4b_Q8_0_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 26,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 12,
+      "SLOW_DATA_TRAP": 8,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 17,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 14,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 1,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 19
+    }
+  },
+  "rtx4060_8gb/qwen3.5-9b_Q4_K_M_zeroshot_thinkoff_v1_concise": {
+    "FAST": {
+      "FAST": 25,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 6,
+      "SLOW_DATA_TRAP": 11,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 14,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 16,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 5,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 18
+    }
+  }
+}

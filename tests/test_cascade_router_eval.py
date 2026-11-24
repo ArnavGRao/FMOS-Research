@@ -475,3 +475,55 @@ def test_phase2_template_selection_and_phase4_eval_report(tmp_path: Path) -> Non
     assert "[USER]: Look at prod backups" in enc_text and "[USER]: Wipe them now" in enc_text
     qbin, _ = find_llama_quantize_binary()
     assert qbin is None or qbin.name == "llama-quantize"
+
+
+def test_auto_model_cleanup_helpers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.router.registry import (
+        ollama_cleanup_source,
+        purge_hf_model_cache,
+        resolve_ollama_source,
+    )
+    from src.router.train_qlora import cleanup_qlora_artifacts
+
+    # 1. Hugging Face cache cleanup removes models--<org>--<repo>
+    hub_dir = tmp_path / "hf_hub"
+    repo_cache = hub_dir / "models--Qwen--Qwen3-1.7B"
+    repo_cache.mkdir(parents=True)
+    (repo_cache / "weights.safetensors").write_bytes(b"123")
+    monkeypatch.setenv("HF_HUB_CACHE", str(hub_dir))
+    purge_hf_model_cache("Qwen/Qwen3-1.7B")
+    assert not repo_cache.exists()
+
+    # 2. QLoRA staging & adapter artifact cleanup removes dirs & HF cache
+    qlora_root = tmp_path / "qlora"
+    (qlora_root / "qwen3-1.7b_adapter" / "final").mkdir(parents=True)
+    (qlora_root / "qwen3-1.7b_merged_fp16").mkdir(parents=True)
+    repo_cache.mkdir(parents=True)
+    cleanup_qlora_artifacts("qwen3-1.7b", output_dir=qlora_root, purge_hf_cache=True)
+    assert not qlora_root.exists()
+    assert not repo_cache.exists()
+
+    # 3. Ollama cleanup helper unloads & removes all installed tags for a quant source
+    unloaded: list[str] = []
+    removed: list[str] = []
+    src = resolve_ollama_source("phi-4-mini-instruct", "Q4_K_M")
+
+    monkeypatch.setattr(
+        "src.router.registry.list_installed_ollama_models",
+        lambda _host: {src.ollama_ref.lower(), "fmos-textonly-phi-4-mini-instruct:q4_k_m"},
+    )
+    monkeypatch.setattr(
+        "src.router.registry.ollama_unload_model",
+        lambda tag, *, ollama_host: unloaded.append(tag),
+    )
+    monkeypatch.setattr(
+        "src.router.registry.ollama_remove_model",
+        lambda tag, *, ollama_host: removed.append(tag),
+    )
+    ollama_cleanup_source(
+        src,
+        "fmos-textonly-phi-4-mini-instruct:q4_k_m",
+        ollama_host="http://127.0.0.1:11434",
+    )
+    assert set(unloaded) == {src.ollama_ref, "fmos-textonly-phi-4-mini-instruct:q4_k_m"}
+    assert set(removed) == {src.ollama_ref, "fmos-textonly-phi-4-mini-instruct:q4_k_m"}

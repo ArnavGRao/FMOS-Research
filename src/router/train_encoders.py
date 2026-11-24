@@ -27,6 +27,7 @@ from src.harness.schemas import (
     RoutingLogRecord,
 )
 from src.harness.vram import HardwareMonitor
+from src.router.registry import purge_hf_model_cache
 from src.router.select_templates import load_ground_truth_map
 
 LABEL_TO_ID: dict[Label4Class, int] = {
@@ -94,6 +95,7 @@ def train_and_evaluate_encoder(
     max_gpu_temp_c: float = 75.0,
     resume_gpu_temp_c: float = 68.0,
     cleanup_checkpoints: bool = True,
+    cleanup_models: bool = True,
 ) -> Path:
     """Fine-tune a 4-class encoder on 405 calibration prompts and log 945 Test predictions."""
     if encoder_id not in ENCODER_SPECS:
@@ -316,7 +318,10 @@ def train_and_evaluate_encoder(
             del model
             torch.cuda.empty_cache()
 
-    if cleanup_checkpoints:
+    if cleanup_models:
+        shutil.rmtree(save_dir, ignore_errors=True)
+        purge_hf_model_cache(spec.hf_repo)
+    elif cleanup_checkpoints:
         for ckpt in save_dir.glob("checkpoint-*"):
             shutil.rmtree(ckpt, ignore_errors=True)
 

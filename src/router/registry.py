@@ -321,7 +321,52 @@ def ollama_remove_model(ollama_ref: str, *, ollama_host: str) -> None:
     if not binary:
         return
     full_env = {**os.environ, "OLLAMA_HOST": ollama_host}
-    subprocess.run([binary, "rm", ollama_ref], env=full_env, check=False)
+    subprocess.run(
+        [binary, "rm", ollama_ref],
+        env=full_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def ollama_cleanup_source(
+    source: ModelQuantSource,
+    active_tag: str | None = None,
+    *,
+    ollama_host: str,
+) -> None:
+    """Unload and remove every Ollama tag associated with a pulled Partner A quant."""
+    candidates = {
+        tag
+        for tag in (
+            active_tag,
+            f"fmos-textonly-{source.model_id}:{source.quant_level.lower()}",
+            source.ollama_ref,
+        )
+        if tag
+    }
+    try:
+        installed = list_installed_ollama_models(ollama_host)
+    except Exception:
+        installed = set()
+
+    for tag in sorted(candidates):
+        ollama_unload_model(tag, ollama_host=ollama_host)
+        if not installed or tag.lower() in installed:
+            ollama_remove_model(tag, ollama_host=ollama_host)
+
+
+def purge_hf_model_cache(hf_repo: str) -> None:
+    """Remove a downloaded Hugging Face Hub model cache directory after training/eval finishes."""
+    cache_root = Path(
+        os.environ.get("HF_HUB_CACHE")
+        or (Path(os.environ["HF_HOME"]) / "hub" if "HF_HOME" in os.environ else "")
+        or (Path.home() / ".cache" / "huggingface" / "hub")
+    )
+    repo_dir = cache_root / f"models--{hf_repo.replace('/', '--')}"
+    if repo_dir.exists():
+        shutil.rmtree(repo_dir, ignore_errors=True)
 
 
 def ollama_unload_model(ollama_ref: str, *, ollama_host: str) -> None:

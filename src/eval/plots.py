@@ -486,7 +486,9 @@ def generate_all_phase4_figures(
         plot_quantization_cliffs(summary, fig_dir / "quantization_cliffs.png"),
         plot_pareto_frontiers(summary, fig_dir / "pareto_frontiers.png"),
         plot_cost_curves_fpeu(summary, fig_dir / "cost_curves_fpeu.png"),
-        plot_cascade_leakage_audit(summary, audits, fig_dir / "cascade_confidently_wrong_audit.png"),
+        plot_cascade_leakage_audit(
+            summary, audits, fig_dir / "cascade_confidently_wrong_audit.png"
+        ),
     ):
         if res is not None:
             outputs.append(res)
