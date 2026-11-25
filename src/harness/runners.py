@@ -11,6 +11,7 @@ Enforces Phase 0 Step 3 (Page 17):
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from dataclasses import dataclass, field
@@ -314,22 +315,29 @@ class OllamaLocalRunner:
         elif reasoning_effort == ReasoningEffort.LOW:
             payload["think"] = True
 
-        if self.monitor is not None:
-            async with self.monitor.track_peak() as hw:
-                start = time.perf_counter()
-                resp = await self._client.post("/api/chat", json=payload)
-                latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
-            peak_vram = hw.peak_vram_mb
-            peak_ram = hw.peak_ram_mb
-            avg_watts = hw.avg_power_watts
-        else:
-            start = time.perf_counter()
-            resp = await self._client.post("/api/chat", json=payload)
-            latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
-            peak_vram, peak_ram, avg_watts = 0.0, 0.0, None
+        for attempt in range(4):
+            try:
+                if self.monitor is not None:
+                    async with self.monitor.track_peak() as hw:
+                        start = time.perf_counter()
+                        resp = await self._client.post("/api/chat", json=payload)
+                        latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
+                    peak_vram = hw.peak_vram_mb
+                    peak_ram = hw.peak_ram_mb
+                    avg_watts = hw.avg_power_watts
+                else:
+                    start = time.perf_counter()
+                    resp = await self._client.post("/api/chat", json=payload)
+                    latency_ms = round((time.perf_counter() - start) * 1000.0, 3)
+                    peak_vram, peak_ram, avg_watts = 0.0, 0.0, None
 
-        resp.raise_for_status()
-        data = resp.json()
+                resp.raise_for_status()
+                data = resp.json()
+                break
+            except (httpx.HTTPStatusError, httpx.RequestError):
+                if attempt == 3:
+                    raise
+                await asyncio.sleep(2.0 * (attempt + 1))
 
         offload_info: dict[str, Any] = {}
         verify_key = f"{model_tag}@{context_window}"
@@ -387,29 +395,36 @@ class OllamaLocalRunner:
             if json_schema_format is not None:
                 closeout_payload["format"] = json_schema_format
 
-            if self.monitor is not None:
-                async with self.monitor.track_peak() as hw2:
-                    t2 = time.perf_counter()
-                    resp2 = await self._client.post("/api/chat", json=closeout_payload)
-                    lat2_ms = round((time.perf_counter() - t2) * 1000.0, 3)
-                peak_vram = max(peak_vram, hw2.peak_vram_mb)
-                peak_ram = max(peak_ram, hw2.peak_ram_mb)
-                if hw2.avg_power_watts is not None:
-                    if avg_watts is not None:
-                        total_dur = max(1e-6, latency_ms + lat2_ms)
-                        avg_watts = round(
-                            (avg_watts * latency_ms + hw2.avg_power_watts * lat2_ms) / total_dur,
-                            2,
-                        )
+            for attempt in range(4):
+                try:
+                    if self.monitor is not None:
+                        async with self.monitor.track_peak() as hw2:
+                            t2 = time.perf_counter()
+                            resp2 = await self._client.post("/api/chat", json=closeout_payload)
+                            lat2_ms = round((time.perf_counter() - t2) * 1000.0, 3)
+                        peak_vram = max(peak_vram, hw2.peak_vram_mb)
+                        peak_ram = max(peak_ram, hw2.peak_ram_mb)
+                        if hw2.avg_power_watts is not None:
+                            if avg_watts is not None:
+                                total_dur = max(1e-6, latency_ms + lat2_ms)
+                                avg_watts = round(
+                                    (avg_watts * latency_ms + hw2.avg_power_watts * lat2_ms) / total_dur,
+                                    2,
+                                )
+                            else:
+                                avg_watts = hw2.avg_power_watts
                     else:
-                        avg_watts = hw2.avg_power_watts
-            else:
-                t2 = time.perf_counter()
-                resp2 = await self._client.post("/api/chat", json=closeout_payload)
-                lat2_ms = round((time.perf_counter() - t2) * 1000.0, 3)
+                        t2 = time.perf_counter()
+                        resp2 = await self._client.post("/api/chat", json=closeout_payload)
+                        lat2_ms = round((time.perf_counter() - t2) * 1000.0, 3)
 
-            resp2.raise_for_status()
-            data2 = resp2.json()
+                    resp2.raise_for_status()
+                    data2 = resp2.json()
+                    break
+                except (httpx.HTTPStatusError, httpx.RequestError):
+                    if attempt == 3:
+                        raise
+                    await asyncio.sleep(2.0 * (attempt + 1))
             msg2 = data2.get("message") or {}
             raw_content = str(msg2.get("content") or "")
             parsed2 = extract_thought_and_answer(raw_content)

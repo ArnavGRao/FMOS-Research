@@ -325,6 +325,8 @@ async def run_cascade_5sample_replay_batch(
             fh.write(replay_rec.model_dump_json() + "\n")
             fh.flush()
             existing_ids.add(rec.prompt_id)
+            if len(existing_ids) % 10 == 0 or len(existing_ids) == len(records):
+                print(f"[{len(existing_ids)}/{len(records)}] {rec.prompt_id} ({rec.category_id}) done", flush=True)
 
     return out
 
