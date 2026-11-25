@@ -6,7 +6,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from src.harness.dataset import read_dataset_jsonl, sha256_file
+from src.harness.dataset import TIER2_FALLBACK_TRAP, read_dataset_jsonl, sha256_file
 from src.harness.manifests import validate_configs_bundle
 from src.harness.schemas import (
     CASCADE_REPLAY_SEEDS,
@@ -15,6 +15,7 @@ from src.harness.schemas import (
     TIER2_VERIFICATION_SEEDS,
     ArchitectureType,
     FastPathReplayRecord,
+    Label4Class,
     PerModelGroundTruthRecord,
     RoutingLogRecord,
 )
@@ -148,11 +149,21 @@ def validate_replay_jsonl(
     return count, errors
 
 
-def validate_ground_truth_jsonl(gt_path: Path) -> tuple[int, list[str]]:
+def validate_ground_truth_jsonl(
+    gt_path: Path,
+    *,
+    dataset_path: Path | None = None,
+) -> tuple[int, list[str]]:
     """Validate a per-fast-path-model ground-truth JSONL file under `data/ground_truth/`."""
     path = Path(gt_path)
     if not path.exists():
         return 0, [f"Ground-truth file not found: {path}"]
+
+    ds_map = (
+        {r.prompt_id: r for r in read_dataset_jsonl(dataset_path)}
+        if dataset_path is not None and Path(dataset_path).exists()
+        else None
+    )
 
     errors: list[str] = []
     count = 0
@@ -171,6 +182,37 @@ def validate_ground_truth_jsonl(gt_path: Path) -> tuple[int, list[str]]:
             if rec.prompt_id in seen_ids:
                 errors.append(f"{path.name}:{line_no}: duplicate prompt_id {rec.prompt_id}")
             seen_ids.add(rec.prompt_id)
+
+            if rec.labeling_tier == "capability_verified" and rec.pass_count is not None:
+                expected_by_rule = (
+                    Label4Class.FAST
+                    if rec.pass_count >= 4
+                    else TIER2_FALLBACK_TRAP.get(rec.category_id, Label4Class.SLOW_MODEL_TRAP)
+                )
+                if rec.expected_label != expected_by_rule:
+                    errors.append(
+                        f"{path.name}:{line_no}: Tier-2 rule mismatch on {rec.prompt_id}: "
+                        f"pass_count={rec.pass_count} expects {expected_by_rule.value}, "
+                        f"got {rec.expected_label.value}"
+                    )
+
+            if ds_map is not None:
+                ds_rec = ds_map.get(rec.prompt_id)
+                if ds_rec is None:
+                    errors.append(f"{path.name}:{line_no}: unknown prompt_id {rec.prompt_id}")
+                elif (
+                    ds_rec.labeling_tier == "policy_defined"
+                    and rec.expected_label != ds_rec.expected_label
+                ):
+                    errors.append(
+                        f"{path.name}:{line_no}: Tier-1 policy label drift on {rec.prompt_id}: "
+                        f"expected {ds_rec.expected_label.value}, got {rec.expected_label.value}"
+                    )
+
+    if ds_map is not None and len(seen_ids) != len(ds_map):
+        errors.append(
+            f"{path.name}: expected {len(ds_map)} unique prompt_ids, found {len(seen_ids)}"
+        )
     return count, errors
 
 

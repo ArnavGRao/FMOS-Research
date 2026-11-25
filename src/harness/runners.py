@@ -178,6 +178,11 @@ class LlamaCppServerRunner:
         }
         if grammar_path is not None:
             payload["grammar"] = grammar_path.read_text(encoding="utf-8")
+        elif json_schema_format is not None:
+            payload["response_format"] = {
+                "type": "json_object",
+                "schema": json_schema_format,
+            }
         if reasoning_effort == ReasoningEffort.LOW and thinking_budget_tokens > 0:
             payload["reasoning_budget"] = thinking_budget_tokens
         elif reasoning_effort == ReasoningEffort.OFF:
@@ -390,11 +395,14 @@ class OllamaLocalRunner:
                 peak_vram = max(peak_vram, hw2.peak_vram_mb)
                 peak_ram = max(peak_ram, hw2.peak_ram_mb)
                 if hw2.avg_power_watts is not None:
-                    avg_watts = (
-                        round((avg_watts + hw2.avg_power_watts) / 2.0, 2)
-                        if avg_watts is not None
-                        else hw2.avg_power_watts
-                    )
+                    if avg_watts is not None:
+                        total_dur = max(1e-6, latency_ms + lat2_ms)
+                        avg_watts = round(
+                            (avg_watts * latency_ms + hw2.avg_power_watts * lat2_ms) / total_dur,
+                            2,
+                        )
+                    else:
+                        avg_watts = hw2.avg_power_watts
             else:
                 t2 = time.perf_counter()
                 resp2 = await self._client.post("/api/chat", json=closeout_payload)
@@ -408,6 +416,7 @@ class OllamaLocalRunner:
             parsed = extract_thought_and_answer(
                 parsed2.visible_text, reasoning_content=parsed.thought_trace
             )
+            prompt_tok += int(data2.get("prompt_eval_count") or 0)
             r_tok_final = eval_tok if eval_tok > 0 else 0
             c_tok_final = int(data2.get("eval_count") or 0)
             latency_ms = round(latency_ms + lat2_ms, 3)

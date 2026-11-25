@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 from dataclasses import asdict
 from pathlib import Path
@@ -26,6 +27,7 @@ from src.router.registry import (
     ollama_remove_model,
     ollama_unload_model,
     resolve_ollama_source,
+    resolve_ollama_source_for_entry,
 )
 from src.router.runner import (
     format_mode_suffix,
@@ -75,7 +77,7 @@ def show_plan(
     total_sweeps = 0
     for model in manifest.models:
         for qname in model.quantizations:
-            src = resolve_ollama_source(model.model_id, qname)
+            src = resolve_ollama_source_for_entry(model, qname)
             sweeps = n_templates * 2 * len(model.reasoning_modes)
             total_sweeps += sweeps
             table.add_row(
@@ -133,7 +135,7 @@ def smoke_test(
                 for qname in model.quantizations:
                     if quant_filter and qname not in quant_filter:
                         continue
-                    src = resolve_ollama_source(model.model_id, qname)
+                    src = resolve_ollama_source_for_entry(model, qname)
                     active_tag: str | None = None
                     try:
                         if settings.fmos_local_backend == "ollama":
@@ -276,10 +278,12 @@ def calibrate(
                 if not efforts:
                     continue
 
-                for qname in model.quantizations:
+                for qname, qspec in model.quantizations.items():
                     if quant_filter and qname not in quant_filter:
                         continue
-                    src = resolve_ollama_source(model.model_id, qname)
+                    if quant_filter is None and qspec.anchor_only:
+                        continue
+                    src = resolve_ollama_source_for_entry(model, qname)
 
                     # Skip pulling if EVERY requested sweep file already has all 405 validated rows
                     pending_jobs: list[
@@ -424,23 +428,50 @@ def status(
     manifest_path: Annotated[Path, typer.Option()] = Path("configs/models_4gb.yaml"),
     results_dir: Annotated[Path, typer.Option()] = Path("results/raw/rtx3050_4gb"),
 ) -> None:
-    """Report Partner A Phase 1 calibration sweep completion & schema health."""
+    """Report routing sweep completion & schema health across calibration, test, and anchor."""
     manifest = load_router_manifest(manifest_path)
-    files = sorted(results_dir.glob("*.jsonl")) if results_dir.exists() else []
-    table = Table(title=f"Partner A Calibration Logs ({results_dir})")
+    files = (
+        sorted(fp for fp in results_dir.glob("*.jsonl") if not fp.name.startswith("fastpath_"))
+        if results_dir.exists()
+        else []
+    )
+    table = Table(title=f"Router Logs ({results_dir})")
     table.add_column("File", style="cyan")
+    table.add_column("Split")
     table.add_column("Rows", justify="right")
     table.add_column("Valid")
+
+    expected_by_split = {"calibration": 405, "test": 945, "anchor": 100}
+    completed_by_split: dict[str, int] = {"calibration": 0, "test": 0, "anchor": 0}
     for fp in files:
         cnt, errs = validate_routing_jsonl(fp)
-        badge = (
-            "[green]OK[/green]" if not errs and cnt == 405 else f"[yellow]{len(errs)} err[/yellow]"
+        first_ln = next(
+            (ln for ln in fp.read_text(encoding="utf-8").splitlines() if ln.strip()), ""
         )
-        table.add_row(fp.name, str(cnt), badge)
+        split_name = "unknown"
+        if first_ln:
+            with contextlib.suppress(Exception):
+                split_name = str(json.loads(first_ln).get("split", "unknown"))
+        exp_rows = expected_by_split.get(split_name)
+        is_complete = not errs and (exp_rows is None or cnt == exp_rows)
+        if is_complete and split_name in completed_by_split:
+            completed_by_split[split_name] += 1
+        if is_complete:
+            badge = "[green]OK[/green]"
+        elif errs:
+            badge = f"[red]{len(errs)} err[/red]"
+        else:
+            badge = f"[yellow]{cnt}/{exp_rows}[/yellow]"
+        table.add_row(fp.name, split_name, str(cnt), badge)
     console.print(table)
-    total_expected = sum(len(m.quantizations) * len(m.reasoning_modes) * 6 for m in manifest.models)
+    total_expected = sum(
+        sum(1 for q in m.quantizations.values() if not q.anchor_only) * len(m.reasoning_modes) * 6
+        for m in manifest.models
+    )
     console.print(
-        f"[bold]Completed files:[/bold] {len(files)} / {total_expected} Phase 1 calibration files."
+        f"[bold]Completed calibration:[/bold] {completed_by_split['calibration']} / "
+        f"{total_expected} | [bold]test:[/bold] {completed_by_split['test']} | "
+        f"[bold]anchor:[/bold] {completed_by_split['anchor']}"
     )
 
 
@@ -527,10 +558,12 @@ def test_eval(
                     if reasoning in {"off", "low"}
                     else allowed_efforts
                 )
-                for qname in model.quantizations:
+                for qname, qspec in model.quantizations.items():
                     if quant_filter and qname not in quant_filter:
                         continue
-                    src = resolve_ollama_source(model.model_id, qname)
+                    if quant_filter is None and qspec.anchor_only:
+                        continue
+                    src = resolve_ollama_source_for_entry(model, qname)
                     pending_jobs: list[
                         tuple[ReasoningEffort, Literal["zero_shot", "few_shot"], str, Path]
                     ] = []

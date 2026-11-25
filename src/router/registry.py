@@ -15,8 +15,12 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
+
+if TYPE_CHECKING:
+    from src.harness.manifests import RouterModelEntry
 
 
 @dataclass(frozen=True)
@@ -185,12 +189,55 @@ PARTNER_A_SOURCES: dict[tuple[str, str], ModelQuantSource] = {
 }
 
 
+# Known Hugging Face text-only GGUF repositories for Partner B's 8 GB manifest (`models_8gb.yaml`)
+_HF_GGUF_REPO_BY_MODEL_ID: dict[str, str] = {
+    "phi-4-mini-instruct": "bartowski/microsoft_Phi-4-mini-instruct-GGUF",
+    "llama-3.2-3b-instruct": "unsloth/Llama-3.2-3B-Instruct-GGUF",
+    "smollm3-3b": "unsloth/SmolLM3-3B-GGUF",
+    "qwen3.5-4b": "unsloth/Qwen3.5-4B-GGUF",
+    "qwen3.5-9b": "unsloth/Qwen3.5-9B-GGUF",
+    "qwen3-8b": "unsloth/Qwen3-8B-GGUF",
+    "gemma-4-e2b": "unsloth/gemma-4-E2B-it-GGUF",
+    "gemma-4-e4b": "unsloth/gemma-4-E4B-it-GGUF",
+    "ministral-3-8b-instruct": "unsloth/Ministral-3-8B-Instruct-2512-GGUF",
+}
+
+
 def resolve_ollama_source(model_id: str, quant_level: str) -> ModelQuantSource:
     """Resolve the verified Ollama pull reference for a Partner A (model_id, quant) pair."""
     key = (model_id, quant_level)
     if key not in PARTNER_A_SOURCES:
         raise KeyError(f"No verified Ollama GGUF source registered for {model_id} ({quant_level})")
     return PARTNER_A_SOURCES[key]
+
+
+def resolve_ollama_source_for_entry(
+    model: RouterModelEntry,
+    quant_level: str,
+) -> ModelQuantSource:
+    """Resolve Ollama GGUF pull metadata for any Partner A (4 GB) or Partner B (8 GB) entry."""
+    key = (model.model_id, quant_level)
+    if key in PARTNER_A_SOURCES:
+        return PARTNER_A_SOURCES[key]
+
+    qspec = model.quantizations.get(quant_level)
+    est_gb = float(qspec.est_weight_gb) if qspec is not None else 0.0
+    gguf_tag = "F16" if quant_level.upper() == "FP16" else quant_level
+    hf_gguf_repo = _HF_GGUF_REPO_BY_MODEL_ID.get(model.model_id)
+    if hf_gguf_repo:
+        ollama_ref = f"hf.co/{hf_gguf_repo}:{gguf_tag}"
+    else:
+        ollama_ref = model.ollama_tag or f"hf.co/{model.hf_repo}:{gguf_tag}"
+        hf_gguf_repo = model.hf_repo
+    return ModelQuantSource(
+        model_id=model.model_id,
+        quant_level=quant_level,
+        ollama_ref=ollama_ref,
+        hf_gguf_repo=hf_gguf_repo,
+        gguf_quant_tag=gguf_tag,
+        actual_weight_gb=est_gb,
+        supports_think_toggle=model.supports_reasoning_low,
+    )
 
 
 def list_installed_ollama_models(ollama_host: str) -> set[str]:

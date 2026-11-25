@@ -33,6 +33,7 @@ QUANT_PRECISION_ORDER: tuple[str, ...] = (
     "Q8_0",
     "Q6_K",
     "Q5_K_M",
+    "NF4",
     "Q4_K_M",
     "Q3_K_M",
     "Q2_K",
@@ -115,10 +116,11 @@ def _find_anchor_log_file(machine_dir: Path) -> Path | None:
     """Locate the 100-prompt Phi-4-mini-instruct Q4_K_M Cross-GPU Anchor JSONL in a machine dir."""
     if not machine_dir.exists():
         return None
-    explicit = sorted(machine_dir.glob("*anchor*.jsonl"))
-    if explicit:
-        return explicit[0]
-    for fp in sorted(machine_dir.glob("*.jsonl")):
+    candidates = [
+        *sorted(machine_dir.glob("*anchor*.jsonl")),
+        *sorted(fp for fp in machine_dir.glob("*.jsonl") if "anchor" not in fp.name.lower()),
+    ]
+    for fp in candidates:
         if fp.name.startswith("fastpath_"):
             continue
         first_line = next(
@@ -262,8 +264,10 @@ def generate_unified_eval_report(
             "gpu_seconds_per_1k": rep.gpu_seconds_per_1k_requests,
             "normalized_cost": ncost,
             "peak_vram_mb": rep.peak_vram_mb,
+            "prompt_tokens_per_1k": rep.tokens_per_1k_requests["prompt"],
             "reasoning_tokens_per_1k": rep.tokens_per_1k_requests["reasoning"],
             "completion_tokens_per_1k": rep.tokens_per_1k_requests["completion"],
+            "total_tokens_per_1k": rep.tokens_per_1k_requests["total"],
             "penalty_u_w0_5": penalties["w=0.5"],
             "penalty_u_w1_0": penalties["w=1"],
             "penalty_u_w2_0": penalties["w=2"],

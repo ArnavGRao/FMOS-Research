@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.harness.config import LocalHarnessSettings
 from src.harness.dataset import read_dataset_jsonl
 from src.harness.schemas import (
     ArchitectureType,
@@ -162,13 +163,15 @@ def train_and_evaluate_encoder(
     if hasattr(model, "gradient_checkpointing_enable"):
         model.gradient_checkpointing_enable()
 
+    settings = LocalHarnessSettings()
+    machine_tag = MachineTag(settings.fmos_machine_tag)
     save_dir = checkpoint_dir / encoder_id
     save_dir.mkdir(parents=True, exist_ok=True)
     use_cuda = torch.cuda.is_available()
     use_bf16 = bool(use_cuda and torch.cuda.is_bf16_supported())
     use_fp16 = bool(use_cuda and not use_bf16)
 
-    train_mon = HardwareMonitor(gpu_index=0, poll_interval_ms=50)
+    train_mon = HardwareMonitor(gpu_index=settings.fmos_gpu_index, poll_interval_ms=50)
 
     class _ThermalCallback(TrainerCallback):
         def _cool(self, pause_s: float = 0.0) -> None:
@@ -227,16 +230,18 @@ def train_and_evaluate_encoder(
         train_mon.shutdown()
 
     # Evaluate on the 945-prompt Locked Test split with per-prompt latency & VRAM telemetry
-    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    device = torch.device(f"cuda:{settings.fmos_gpu_index}" if torch.cuda.is_available() else "cpu")
     model.to(device)
     model.eval()
     if use_cuda:
         model.half()
 
-    out_path = output_jsonl or Path(f"results/raw/rtx3050_4gb/{encoder_id}_FP16_encoder_test.jsonl")
+    out_path = output_jsonl or (
+        settings.machine_results_dir / f"{encoder_id}_FP16_encoder_test.jsonl"
+    )
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    mon = HardwareMonitor(gpu_index=0, poll_interval_ms=20)
+    mon = HardwareMonitor(gpu_index=settings.fmos_gpu_index, poll_interval_ms=20)
     try:
         # Fresh warm-up
         warm_inp = tokenizer(
@@ -259,7 +264,7 @@ def train_and_evaluate_encoder(
 
                 text = format_encoder_input(rec)
                 p_start_vram = mon.sample_vram_mb()
-                p_watts = mon.sample_power_watts()
+                p_watts_start = mon.sample_power_watts()
                 t0 = time.perf_counter()
                 inp = tokenizer(
                     text,
@@ -272,6 +277,11 @@ def train_and_evaluate_encoder(
                 if torch.cuda.is_available():
                     torch.cuda.synchronize()
                 latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                p_watts_end = mon.sample_power_watts()
+                if p_watts_start is not None and p_watts_end is not None:
+                    p_watts: float | None = round((p_watts_start + p_watts_end) / 2.0, 2)
+                else:
+                    p_watts = p_watts_end if p_watts_end is not None else p_watts_start
                 peak_vram = max(p_start_vram, mon.sample_vram_mb())
                 peak_ram = mon.sample_ram_mb()
                 pred_id = int(torch.argmax(logits, dim=-1).item())
@@ -288,7 +298,7 @@ def train_and_evaluate_encoder(
                     quantization="FP16",
                     adaptation_mode="encoder",
                     prompt_template_id="encoder_direct",
-                    machine_tag=MachineTag.RTX3050_4GB,
+                    machine_tag=machine_tag,
                     reasoning_effort=ReasoningEffort.OFF,
                     reasoning_tokens=0,
                     completion_tokens=1,

@@ -17,11 +17,13 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.harness.config import LocalHarnessSettings
 from src.harness.dataset import read_dataset_jsonl
 from src.harness.manifests import load_prompts_config
 from src.harness.reasoning import parse_4class_label
@@ -238,10 +240,11 @@ def train_4class_qlora(
         ],
     )
 
+    settings = LocalHarnessSettings()
     adapter_dir = output_dir / f"{model_id}_adapter"
     adapter_dir.mkdir(parents=True, exist_ok=True)
 
-    train_mon = HardwareMonitor(gpu_index=0, poll_interval_ms=50)
+    train_mon = HardwareMonitor(gpu_index=settings.fmos_gpu_index, poll_interval_ms=50)
 
     class _ThermalCallback(TrainerCallback):
         def _cool(self, pause_s: float = 0.0) -> None:
@@ -327,13 +330,15 @@ def evaluate_qlora_peft_on_test(
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
+    settings = LocalHarnessSettings()
+    machine_tag = MachineTag(settings.fmos_machine_tag)
     spec = QLORA_CANDIDATES[model_id]
     prompts_cfg = load_prompts_config(prompts_path)
     test_recs = read_dataset_jsonl(locked_test_jsonl)
     gt_map = load_ground_truth_map(primary_ground_truth_jsonl)
 
-    out_path = output_jsonl or Path(
-        f"results/raw/rtx3050_4gb/test_{model_id}_NF4_qlora_thinkoff_{template_id}.jsonl"
+    out_path = output_jsonl or (
+        settings.machine_results_dir / f"test_{model_id}_NF4_qlora_thinkoff_{template_id}.jsonl"
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -367,9 +372,9 @@ def evaluate_qlora_peft_on_test(
     )
     model = PeftModel.from_pretrained(base, str(adapter_dir))
     model.eval()
-    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    device = torch.device(f"cuda:{settings.fmos_gpu_index}" if torch.cuda.is_available() else "cpu")
 
-    mon = HardwareMonitor(gpu_index=0, poll_interval_ms=20)
+    mon = HardwareMonitor(gpu_index=settings.fmos_gpu_index, poll_interval_ms=20)
     try:
         # Fresh warm-up
         warm_msgs = [
@@ -415,7 +420,7 @@ def evaluate_qlora_peft_on_test(
                 prompt_txt = _render_chat_text(tokenizer, msgs, add_generation_prompt=True)
                 max_len = 4096 if rec.category_id == "C16" else 2048
                 p_start_vram = mon.sample_vram_mb()
-                p_watts = mon.sample_power_watts()
+                p_watts_start = mon.sample_power_watts()
                 t0 = time.perf_counter()
                 inp = tokenizer(
                     prompt_txt, truncation=True, max_length=max_len, return_tensors="pt"
@@ -431,6 +436,11 @@ def evaluate_qlora_peft_on_test(
                 if torch.cuda.is_available():
                     torch.cuda.synchronize()
                 latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                p_watts_end = mon.sample_power_watts()
+                if p_watts_start is not None and p_watts_end is not None:
+                    p_watts: float | None = round((p_watts_start + p_watts_end) / 2.0, 2)
+                else:
+                    p_watts = p_watts_end if p_watts_end is not None else p_watts_start
                 gen_ids = out_ids[0][prompt_toks:]
                 comp_toks = int(gen_ids.shape[-1])
                 raw_txt = str(tokenizer.decode(gen_ids, skip_special_tokens=True)).strip()
@@ -464,7 +474,7 @@ def evaluate_qlora_peft_on_test(
                     quantization="NF4",
                     adaptation_mode="qlora",
                     prompt_template_id=template_id,
-                    machine_tag=MachineTag.RTX3050_4GB,
+                    machine_tag=machine_tag,
                     reasoning_effort=ReasoningEffort.OFF,
                     reasoning_tokens=0,
                     completion_tokens=comp_toks,
@@ -518,8 +528,6 @@ def export_qlora_to_ollama_quants(
     cleanup_fp16_after: bool = True,
 ) -> dict[str, str]:
     """Merge LoRA adapter on CPU FP16, convert to GGUF via llama-quantize, & import into Ollama."""
-    import sys
-
     import torch
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -648,7 +656,7 @@ def merge_qlora_on_cpu_and_quantize_gguf(
     spec = QLORA_CANDIDATES[model_id]
     base_model = AutoModelForCausalLM.from_pretrained(
         spec.hf_repo,
-        torch_dtype=torch.float16,
+        dtype=torch.float16,
         device_map="cpu",
         low_cpu_mem_usage=True,
     )
@@ -666,7 +674,7 @@ def merge_qlora_on_cpu_and_quantize_gguf(
     fp16_gguf = gguf_output_dir / f"{model_id}-qlora-f16.gguf"
     subprocess.run(
         [
-            "python3",
+            sys.executable,
             str(convert_hf_to_gguf_script),
             str(merged_fp16_dir),
             "--outfile",

@@ -10,6 +10,7 @@ import typer
 from rich.console import Console
 
 from src.cascade.batch_runner import (
+    _slug_model_id,
     run_cascade_5sample_replay_batch,
     run_offline_cascade_eval,
     run_tier2_verification_batch,
@@ -51,7 +52,11 @@ def _build_cascade_runner(
 
 @cli.command("tier2-verification")
 def tier2_verification(
-    model_id: Annotated[str, typer.Option(help="Model ID or Ollama tag.")] = "qwen3.5:9b",
+    model_id: Annotated[str, typer.Option(help="Canonical FMOS model ID.")] = "qwen3.5-9b",
+    model_tag: Annotated[
+        str | None,
+        typer.Option(help="Backend serving tag (e.g. qwen3.5:9b). Defaults to model_id."),
+    ] = "qwen3.5:9b",
     model_quant: Annotated[str, typer.Option()] = "Q4_K_M",
     dataset_file: Annotated[Path, typer.Option()] = Path("data/dataset_1350.jsonl"),
     output_file: Annotated[Path | None, typer.Option()] = None,
@@ -76,6 +81,7 @@ def tier2_verification(
                 runner=runner,
                 settings=settings,
                 model_id=model_id,
+                runner_model_tag=model_tag,
                 model_quant=model_quant,
                 output_path=output_file,
                 temperature=temperature,
@@ -86,7 +92,7 @@ def tier2_verification(
             mon.shutdown()
 
     out_path = asyncio.run(_run())
-    cnt, errs = validate_ground_truth_jsonl(out_path)
+    cnt, errs = validate_ground_truth_jsonl(out_path, dataset_path=dataset_file)
     if errs:
         console.print(f"[bold red]Ground truth validation errors:[/bold red] {errs[:5]}")
         raise typer.Exit(code=1)
@@ -97,7 +103,11 @@ def tier2_verification(
 
 @cli.command("replay-batch")
 def replay_batch(
-    model_id: Annotated[str, typer.Option(help="Model ID or Ollama tag.")] = "qwen3.5:9b",
+    model_id: Annotated[str, typer.Option(help="Canonical FMOS model ID.")] = "qwen3.5-9b",
+    model_tag: Annotated[
+        str | None,
+        typer.Option(help="Backend serving tag (e.g. qwen3.5:9b). Defaults to model_id."),
+    ] = "qwen3.5:9b",
     model_quant: Annotated[str, typer.Option()] = "Q4_K_M",
     dataset_file: Annotated[Path, typer.Option()] = Path("data/dataset_1350.jsonl"),
     output_file: Annotated[Path | None, typer.Option()] = None,
@@ -122,6 +132,7 @@ def replay_batch(
                 runner=runner,
                 settings=settings,
                 model_id=model_id,
+                runner_model_tag=model_tag,
                 model_quant=model_quant,
                 output_path=output_file,
                 temperature=temperature,
@@ -132,7 +143,7 @@ def replay_batch(
             mon.shutdown()
 
     out_path = asyncio.run(_run())
-    cnt, errs = validate_replay_jsonl(out_path)
+    cnt, errs = validate_replay_jsonl(out_path, reject_simulated=True)
     if errs:
         console.print(f"[bold red]Replay batch validation errors:[/bold red] {errs[:5]}")
         raise typer.Exit(code=1)
@@ -147,7 +158,7 @@ def evaluate(
     model_tag: Annotated[
         str | None,
         typer.Option(help="Backend serving tag (e.g. qwen3.5:9b). Defaults to model_id."),
-    ] = None,
+    ] = "qwen3.5:9b",
     model_quant: Annotated[str, typer.Option()] = "Q4_K_M",
     dataset_file: Annotated[Path, typer.Option()] = Path("data/dataset_1350.jsonl"),
     replay_file: Annotated[Path | None, typer.Option()] = None,
@@ -156,11 +167,12 @@ def evaluate(
 ) -> None:
     """Run offline Cascade evaluation for k in {2, 3, 5} with 3-trap follow-up."""
     settings = get_settings()
+    slug = _slug_model_id(model_id)
     rf = replay_file or (
-        settings.fmos_results_dir / settings.fmos_machine_tag / f"fastpath_{model_id}_5runs.jsonl"
+        settings.fmos_results_dir / settings.fmos_machine_tag / f"fastpath_{slug}_5runs.jsonl"
     )
     gt = ground_truth_file or (
-        settings.fmos_data_dir / "ground_truth" / f"ground_truth_{model_id}.jsonl"
+        settings.fmos_data_dir / "ground_truth" / f"ground_truth_{slug}.jsonl"
     )
 
     async def _run() -> dict[int, Path]:

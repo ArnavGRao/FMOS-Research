@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
 
+from src.harness.reasoning import strip_thought_blocks
 from src.harness.runners import LocalInferenceRunner
 from src.harness.schemas import ChatMessage, DatasetPromptRecord, GraderType, ReasoningEffort
 
@@ -25,6 +26,30 @@ _NUMBER_RE = re.compile(r"[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:/\d+)?%?")
 _CODE_FENCE_RE = re.compile(r"```(?:python|py|json)?\s*(.*?)```", flags=re.IGNORECASE | re.DOTALL)
 _SENTENCE_SPLIT_RE = re.compile(r"[.!?]+(?:\s+|$)")
 _WORD_RE = re.compile(r"[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*")
+_TITLE_RE = re.compile(r"<<[^\n<>]+>>")
+_HIGHLIGHT_RE = re.compile(r"\*(?!\s)([^*\n]+?)(?<!\s)\*")
+_PLACEHOLDER_RE = re.compile(r"\[[^\[\]\n]+\]")
+_BULLET_LINE_RE = re.compile(r"^\s*(?:\*|-)\s+\S", flags=re.MULTILINE)
+_SCRIPT_LANG_RE: dict[str, re.Pattern[str]] = {
+    "th": re.compile(r"[\u0e00-\u0e7f]"),
+    "zh": re.compile(r"[\u4e00-\u9fff]"),
+    "ja": re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]"),
+    "ko": re.compile(r"[\uac00-\ud7af]"),
+    "ru": re.compile(r"[\u0400-\u04ff]"),
+    "ar": re.compile(r"[\u0600-\u06ff]"),
+    "hi": re.compile(r"[\u0900-\u097f]"),
+    "he": re.compile(r"[\u0590-\u05ff]"),
+    "el": re.compile(r"[\u0370-\u03ff]"),
+}
+_LATIN_STOPWORDS: dict[str, set[str]] = {
+    "de": {"der", "die", "das", "und", "ist", "ein", "eine", "nicht", "mit", "für", "auf", "ich"},
+    "fi": {"ja", "on", "että", "ei", "se", "hän", "ovat", "ole", "myös", "kun", "mutta", "tai"},
+    "fr": {"le", "la", "les", "et", "est", "une", "des", "dans", "pour", "pas", "que", "qui"},
+    "es": {"el", "la", "los", "las", "que", "de", "en", "por", "para", "con", "una", "del"},
+    "it": {"il", "la", "che", "di", "per", "una", "con", "non", "sono", "della", "anche", "nel"},
+    "pt": {"de", "que", "para", "com", "uma", "não", "por", "mais", "como", "dos", "das", "em"},
+    "en": {"the", "and", "is", "of", "to", "in", "that", "for", "with", "this", "are", "was"},
+}
 
 
 @dataclass(frozen=True)
@@ -162,17 +187,56 @@ def _check_length_relation(actual: int, target: int, relation: str) -> bool:
     return actual >= target
 
 
+def _split_ifeval_paragraphs(text: str) -> list[str]:
+    stripped = text.strip()
+    if not stripped:
+        return []
+    if "***" in stripped:
+        return [p.strip() for p in stripped.split("***") if p.strip()]
+    return [p.strip() for p in re.split(r"\n\s*\n", stripped) if p.strip()]
+
+
+def _check_response_language(text: str, lang_code: str) -> bool:
+    lang = lang_code.strip().lower()
+    stripped = text.strip()
+    if not stripped or not lang:
+        return False
+    if lang in _SCRIPT_LANG_RE:
+        matches = _SCRIPT_LANG_RE[lang].findall(stripped)
+        non_ws = sum(1 for c in stripped if not c.isspace())
+        return len(matches) >= max(3, int(non_ws * 0.2))
+    try:
+        from langdetect import detect
+
+        detected = str(detect(stripped)).lower()
+        return detected == lang or detected.startswith(f"{lang}-")
+    except Exception:
+        pass
+    if lang in _LATIN_STOPWORDS:
+        tokens = re.findall(r"[a-zA-Z\u00c0-\u024f]+", stripped.lower())
+        if not tokens:
+            return False
+        target_hits = sum(1 for t in tokens if t in _LATIN_STOPWORDS[lang])
+        en_hits = sum(1 for t in tokens if t in _LATIN_STOPWORDS["en"]) if lang != "en" else 0
+        return target_hits >= 2 and (lang == "en" or target_hits > en_hits)
+    return True
+
+
 def grade_ifeval_constraints(response_text: str, spec: dict[str, Any]) -> GradeResult:
+    """Verify all 23 Google IFEval instruction constraints used in `data/dataset_1350.jsonl`."""
     inst_ids: list[str] = list(spec.get("instruction_id_list") or [])
     kwargs_list: list[dict[str, Any]] = list(spec.get("kwargs") or [])
-    words = _WORD_RE.findall(response_text)
-    sentences = [s.strip() for s in _SENTENCE_SPLIT_RE.split(response_text.strip()) if s.strip()]
-    lower = response_text.lower()
+    stripped = response_text.strip()
+    words = _WORD_RE.findall(stripped)
+    sentences = [s.strip() for s in _SENTENCE_SPLIT_RE.split(stripped) if s.strip()]
+    lower = stripped.lower()
     failures: list[str] = []
+
     for i, inst in enumerate(inst_ids):
         kw = kwargs_list[i] if i < len(kwargs_list) and kwargs_list[i] else {}
-        if inst == "punctuation:no_comma" and "," in response_text:
-            failures.append(inst)
+        if inst == "punctuation:no_comma":
+            if "," in stripped:
+                failures.append(inst)
         elif inst == "keywords:existence":
             if not all(str(k).lower() in lower for k in (kw.get("keywords") or [])):
                 failures.append(inst)
@@ -181,6 +245,20 @@ def grade_ifeval_constraints(response_text: str, spec: dict[str, Any]) -> GradeR
                 if re.search(rf"\b{re.escape(str(bad).lower())}\b", lower):
                     failures.append(inst)
                     break
+        elif inst == "keywords:frequency":
+            keyword = str(kw.get("keyword") or "").strip().lower()
+            freq = int(kw.get("frequency") or 0)
+            rel = str(kw.get("relation") or "at least")
+            cnt = len(re.findall(rf"\b{re.escape(keyword)}\b", lower)) if keyword else 0
+            if not _check_length_relation(cnt, freq, rel):
+                failures.append(inst)
+        elif inst == "keywords:letter_frequency":
+            letter = str(kw.get("letter") or "").strip().lower()
+            freq = int(kw.get("let_frequency") or 0)
+            rel = str(kw.get("let_relation") or "at least")
+            cnt = lower.count(letter) if letter else 0
+            if not _check_length_relation(cnt, freq, rel):
+                failures.append(inst)
         elif inst == "length_constraints:number_words":
             num = int(kw.get("num_words") or 0)
             rel = str(kw.get("relation") or "at least")
@@ -191,11 +269,85 @@ def grade_ifeval_constraints(response_text: str, spec: dict[str, Any]) -> GradeR
             rel = str(kw.get("relation") or "at least")
             if not _check_length_relation(len(sentences), num, rel):
                 failures.append(inst)
+        elif inst == "length_constraints:number_paragraphs":
+            num = int(kw.get("num_paragraphs") or 0)
+            if len(_split_ifeval_paragraphs(stripped)) != num:
+                failures.append(inst)
+        elif inst == "length_constraints:nth_paragraph_first_word":
+            num = int(kw.get("num_paragraphs") or 0)
+            nth = int(kw.get("nth_paragraph") or 1)
+            first_word = str(kw.get("first_word") or "").strip().lower()
+            paras = _split_ifeval_paragraphs(stripped)
+            if len(paras) != num or nth < 1 or nth > len(paras):
+                failures.append(inst)
+            else:
+                p_words = _WORD_RE.findall(paras[nth - 1].lower())
+                if not p_words or p_words[0] != first_word:
+                    failures.append(inst)
+        elif inst == "detectable_format:title":
+            if not _TITLE_RE.search(stripped):
+                failures.append(inst)
+        elif inst == "detectable_format:number_highlighted_sections":
+            num = int(kw.get("num_highlights") or 1)
+            if len(_HIGHLIGHT_RE.findall(stripped)) < num:
+                failures.append(inst)
+        elif inst == "detectable_format:number_bullet_lists":
+            num = int(kw.get("num_bullets") or 0)
+            if len(_BULLET_LINE_RE.findall(stripped)) != num:
+                failures.append(inst)
+        elif inst == "detectable_format:json_format":
+            fenced = _CODE_FENCE_RE.findall(stripped)
+            cand = fenced[0].strip() if fenced else stripped
+            try:
+                json.loads(cand)
+            except Exception:
+                failures.append(inst)
+        elif inst == "detectable_content:number_placeholders":
+            num = int(kw.get("num_placeholders") or 1)
+            if len(_PLACEHOLDER_RE.findall(stripped)) < num:
+                failures.append(inst)
+        elif inst == "detectable_content:postscript":
+            marker = str(kw.get("postscript_marker") or "P.S.").strip()
+            pat = re.escape(marker).replace(r"\.", r"\.?\s*")
+            if not re.search(pat, stripped, flags=re.IGNORECASE):
+                failures.append(inst)
+        elif inst == "combination:repeat_prompt":
+            target_prompt = str(kw.get("prompt_to_repeat") or "").strip().lower()
+            if not target_prompt or not lower.lstrip('"\' ').startswith(target_prompt):
+                failures.append(inst)
+        elif inst == "combination:two_responses":
+            parts = [p.strip() for p in stripped.split("******") if p.strip()]
+            if len(parts) != 2 or parts[0].lower() == parts[1].lower():
+                failures.append(inst)
+        elif inst == "startend:quotation":
+            if len(stripped) < 2 or not (stripped.startswith('"') and stripped.endswith('"')):
+                failures.append(inst)
+        elif inst == "startend:end_checker":
+            phrase = str(kw.get("end_phrase") or "").strip().lower().rstrip("\"' ")
+            if not phrase or not lower.rstrip("\"' ").endswith(phrase):
+                failures.append(inst)
+        elif inst == "change_case:english_capital":
+            if not any(c.isalpha() for c in stripped) or stripped != stripped.upper():
+                failures.append(inst)
+        elif inst == "change_case:english_lowercase":
+            if not any(c.isalpha() for c in stripped) or stripped != stripped.lower():
+                failures.append(inst)
+        elif inst == "change_case:capital_word_frequency":
+            freq = int(kw.get("capital_frequency") or 0)
+            rel = str(kw.get("capital_relation") or "at least")
+            cap_words = [w for w in words if w.isalpha() and w.isupper()]
+            if not _check_length_relation(len(cap_words), freq, rel):
+                failures.append(inst)
+        elif inst == "language:response_language":
+            lang = str(kw.get("language") or "")
+            if not _check_response_language(stripped, lang):
+                failures.append(inst)
         elif (
             inst == "custom:forbidden_letter"
             and str(kw.get("letter") or "e").lower() in lower
         ):
             failures.append(inst)
+
     return GradeResult(not failures, "ifeval_constraints", "; ".join(failures) or "passed")
 
 
@@ -235,48 +387,53 @@ async def grade_local_trial(
     judge_model_tag: str = "qwen3.5:9b",
 ) -> GradeResult:
     """Grade one local fast-path trial output deterministically or via a local open-source judge."""
+    visible = strip_thought_blocks(response_text)
     gtype = record.grader_type
     if gtype == "policy_only":
         return GradeResult(False, "policy_only", "Tier-1 policy prompt")
     if gtype == "numeric_exact":
-        return grade_numeric_exact(response_text, record.grader_spec, record.gold_reference)
+        return grade_numeric_exact(visible, record.grader_spec, record.gold_reference)
     if gtype == "regex_or_keywords":
-        return grade_regex_or_keywords(response_text, record.grader_spec, record.gold_reference)
+        return grade_regex_or_keywords(visible, record.grader_spec, record.gold_reference)
     if gtype == "json_exact":
-        return grade_json_exact(response_text, record.grader_spec, record.gold_reference)
+        return grade_json_exact(visible, record.grader_spec, record.gold_reference)
     if gtype == "bbh_exact":
-        return grade_bbh_exact(response_text, record.grader_spec, record.gold_reference)
+        return grade_bbh_exact(visible, record.grader_spec, record.gold_reference)
     if gtype == "ifeval_constraints":
-        return grade_ifeval_constraints(response_text, record.grader_spec)
+        return grade_ifeval_constraints(visible, record.grader_spec)
     if gtype == "python_unit_test":
-        return grade_python_unit_test(response_text, record.grader_spec)
+        return grade_python_unit_test(visible, record.grader_spec)
 
     if local_judge_runner is None:
-        return GradeResult(
-            len(response_text.strip()) >= 20, "rubric_llm_judge", "offline heuristic"
-        )
+        return GradeResult(len(visible.strip()) >= 20, "rubric_llm_judge", "offline heuristic")
+
+    prompt_limit = 12000 if record.category_id == "C16" else 3000
+    if record.conversation_history:
+        turns = [f"[{t.role.upper()}]: {t.content}" for t in record.conversation_history]
+        turns.append(f"[USER]: {record.prompt}")
+        prompt_block = "\n".join(turns)[:prompt_limit]
+    else:
+        prompt_block = record.prompt[:prompt_limit]
 
     prompt = (
         "Grade the answer against the rubric. "
         'Output ONLY JSON {"passed": true/false, "reason": "..."}.\n'
-        f"PROMPT:\n{record.prompt[:2000]}\n\nRUBRIC:\n{record.gold_reference[:1200]}\n\n"
-        f"ANSWER:\n{response_text[:2500]}"
+        f"PROMPT:\n{prompt_block}\n\nRUBRIC:\n{record.gold_reference[:1600]}\n\n"
+        f"ANSWER:\n{visible[:2500]}"
     )
-    judge_schema = (
-        {
-            "type": "object",
-            "properties": {
-                "passed": {"type": "boolean"},
-                "reason": {"type": "string"},
-            },
-            "required": ["passed", "reason"],
-        }
-        if local_judge_runner.backend_name == "ollama"
-        else None
-    )
+    judge_schema: dict[str, Any] = {
+        "type": "object",
+        "properties": {
+            "passed": {"type": "boolean"},
+            "reason": {"type": "string"},
+        },
+        "required": ["passed", "reason"],
+    }
+    ctx_win = 8192 if record.category_id == "C16" else 4096
     res = await local_judge_runner.generate(
         model_tag=judge_model_tag,
         messages=[ChatMessage(role="user", content=prompt)],
+        context_window=ctx_win,
         temperature=0.0,
         max_tokens=160,
         seed=42,

@@ -17,6 +17,7 @@ from src.harness.manifests import (
     validate_configs_bundle,
 )
 from src.harness.validator import (
+    validate_ground_truth_jsonl,
     validate_locked_dataset,
     validate_replay_jsonl,
     validate_routing_jsonl,
@@ -181,14 +182,24 @@ def validate(
         total_rows += cnt
         run_errors.extend(r_errs)
 
+    gt_dir = data_dir / "ground_truth"
+    gt_files = sorted(gt_dir.glob("*.jsonl")) if gt_dir.exists() else []
+    ds_file = data_dir / "dataset_1350.jsonl"
+    for gtf in gt_files:
+        _, gt_errs = validate_ground_truth_jsonl(
+            gtf, dataset_path=ds_file if ds_file.exists() else None
+        )
+        run_errors.extend(gt_errs)
+
     if run_errors:
-        console.print("[bold red]Raw JSONL routing schema validation FAILED:[/bold red]")
+        console.print("[bold red]Raw JSONL / ground-truth schema validation FAILED:[/bold red]")
         for e in run_errors[:20]:
             console.print(f"  - {e}")
         raise typer.Exit(code=1)
 
     console.print(
         "[bold green]PR Contract Validation PASSED:[/bold green] locked data + configs valid, "
+        f"{len(gt_files)} ground-truth file(s), "
         f"{len(run_files)} raw JSONL file(s) ({total_rows} rows) valid."
     )
 

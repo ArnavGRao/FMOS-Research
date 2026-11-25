@@ -104,12 +104,18 @@ def _format_original_prompt_for_3trap(
     return prompt_record.prompt
 
 
+def _slug_model_id(model_id: str) -> str:
+    """Normalize model IDs / Ollama tags into consistent filename slugs (e.g. qwen3.5_9b)."""
+    return model_id.strip().replace(":", "_").replace("-", "_").replace("/", "_")
+
+
 async def run_tier2_verification_batch(
     *,
     records: list[DatasetPromptRecord],
     runner: LocalInferenceRunner,
     settings: LocalHarnessSettings,
     model_id: str = "qwen3.5-9b",
+    runner_model_tag: str | None = None,
     model_quant: str = "Q4_K_M",
     output_path: Path | None = None,
     temperature: float = 0.7,
@@ -118,13 +124,14 @@ async def run_tier2_verification_batch(
     judge_model_tag: str | None = None,
 ) -> Path:
     """Run Tier-2 5-trial verification batch (seeds [101-105]) and build per-model ground truth."""
-    clean_model_id = model_id.replace(":", "_")
+    clean_model_id = _slug_model_id(model_id)
     out = output_path or (
         settings.fmos_data_dir / "ground_truth" / f"ground_truth_{clean_model_id}.jsonl"
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     existing = _load_existing_ground_truth_ids(out)
-    active_judge_tag = judge_model_tag or model_id
+    serving_tag = runner_model_tag or model_id
+    active_judge_tag = judge_model_tag or serving_tag
 
     with out.open("a", encoding="utf-8") as fh:
         for rec in records:
@@ -171,7 +178,7 @@ async def run_tier2_verification_batch(
 
             for seed in TIER2_VERIFICATION_SEEDS:
                 res = await runner.generate(
-                    model_tag=model_id,
+                    model_tag=serving_tag,
                     messages=messages,
                     context_window=ctx_win,
                     temperature=temperature,
@@ -230,6 +237,7 @@ async def run_cascade_5sample_replay_batch(
     runner: LocalInferenceRunner,
     settings: LocalHarnessSettings,
     model_id: str = "qwen3.5-9b",
+    runner_model_tag: str | None = None,
     model_quant: str = "Q4_K_M",
     output_path: Path | None = None,
     temperature: float = 0.7,
@@ -238,12 +246,13 @@ async def run_cascade_5sample_replay_batch(
 ) -> Path:
     """Run 5-sample Cascade replay batch (seeds [201-205]) across benchmark prompts."""
     machine_tag = MachineTag(settings.fmos_machine_tag)
-    clean_model_id = model_id.replace(":", "_")
+    clean_model_id = _slug_model_id(model_id)
     out = output_path or (
         settings.fmos_results_dir / machine_tag.value / f"fastpath_{clean_model_id}_5runs.jsonl"
     )
     out.parent.mkdir(parents=True, exist_ok=True)
     existing_ids = _load_existing_replay_ids(out)
+    serving_tag = runner_model_tag or model_id
 
     with out.open("a", encoding="utf-8") as fh:
         for rec in records:
@@ -266,7 +275,7 @@ async def run_cascade_5sample_replay_batch(
             cpu_offload_any = False
             for run_idx, seed in enumerate(CASCADE_REPLAY_SEEDS, start=1):
                 res = await runner.generate(
-                    model_tag=model_id,
+                    model_tag=serving_tag,
                     messages=messages,
                     context_window=ctx_win,
                     temperature=temperature,
@@ -374,7 +383,7 @@ async def run_offline_cascade_eval(
     use_grammar = grammar_path if runner.backend_name == "llama_cpp" else None
 
     out_paths: dict[int, Path] = {}
-    clean_model_id = model_id.replace(":", "_")
+    clean_model_id = _slug_model_id(model_id)
     for k in k_values:
         out_file = (
             settings.fmos_results_dir
