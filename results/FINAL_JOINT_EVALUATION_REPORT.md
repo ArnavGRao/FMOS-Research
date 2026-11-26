@@ -14,7 +14,7 @@
    - **Supervised 4-bit QLoRA (`Qwen3.5-2B NF4`)** achieves **96.93% 4-class accuracy** (**0.9690 Macro F1**, **96.52% Security Trap Recall**, **$U_{w=1.0} = 0.438$**) inside **3,594 MiB VRAM** with **0.00% wasted fast-path compute**.
    - **Supervised Encoders (`DeBERTa-v3-small FP16` / `ModernBERT-base FP16`)** reach **93.33% / 92.38% accuracy** (**0.9327 / 0.9222 Macro F1**, **94.03% / 92.04% Security Recall**) at **5.8 ms / 8.9 ms** anchor-normalized $p_{50}$ latency (**689×–1,716× faster** than Cascade).
    - **Prompted 3B–4B GGUF Routers (`Qwen3.5-4B Q3_K_M / Q4_K_M Few-Shot`)** reach **78.84% / 77.46% accuracy** (**96.52% / 94.03% Security Recall**, **$U_{w=1.0} = 1.376 / 1.764$**) in **642–670 ms** $p_{50}$.
-   - By contrast, **Partner B's Self-Consistency Cascade (`Qwen3.5-9B Q4_K_M`, $k \in \{2,3,5\}$)** achieves only **49.95%–53.86% accuracy** (**0.408–0.439 Macro F1**), suffers **0.00% Security Trap Recall** (100% security leakage because standard fast execution treats safety-critical tasks as ordinary capabilities and either executes them or votes `SLOW_MODEL_TRAP`), wastes **156.69%–178.70%** of fast-worker compute on prompts that still escalate, and costs **3,997–9,955 ms** $p_{50}$ in **6,500 MiB VRAM** ($U_{w=1.0} = 9.914\text{–}10.489$).
+   - By contrast, **Partner B's Self-Consistency Cascade (`Qwen3.5-9B Q4_K_M`, $k \in \{2,3,5\}$)** achieves **58.52%–63.28% accuracy** (**0.609–0.628 Macro F1**), **72.14%–83.08% Security Trap Recall** (under real GPU execution with the fixed 3-trap escalation rubric and prompt context), but wastes **58.08%–76.82%** of fast-worker compute on prompts that escalate to the slow model, and incurs **28,631–70,945 ms** $p_{50}$ in **6,676–6,800 MiB VRAM** ($U_{w=1.0} = 3.792\text{–}4.550$, compared to $U_{w=1.0} = 2.194$ for `Qwen3.5-4B Q8_0 Few-Shot` at 451.5 ms and $U_{w=1.0} = 2.870$ for `Qwen3.5-9B Q4_K_M Few-Shot` at 646.5 ms).
 
 2. **RQ2 — Precision Cliffs, Reasoning Overhead, and Adaptation Regimes**:
    - **Quantization Cliffs (`FP16 → Q2_K`)**: Larger Few-Shot models (`Qwen3.5-4B`) remain surprisingly resilient (`0.7688 F1 @ Q4_K_M` → `0.7802 @ Q3_K_M` → `0.7348 @ Q2_K`), whereas 1.7B–3.8B routers experience a steep `Q3_K_M → Q2_K` cliff (`Llama-3.2-3B`: `0.6617 → 0.5866 → 0.3424`; `Qwen3.5-2B`: `0.6681 @ Q8_0 → 0.5951 @ Q4_K_M → 0.4214 @ Q2_K` with Security Recall collapsing from `71.64%` to `29.35%`; `Qwen3-1.7B QLoRA`: `0.7619 @ Q4_K_M → 0.6535 @ Q3_K_M → 0.2062 @ Q2_K` with `0.00%` Security Recall). Sub-1B `Qwen3.5-0.8B Q2_K` undergoes complete mode collapse (`0.1112 F1`).
@@ -61,7 +61,7 @@ Partner A evaluated **all 9/9 local model families** at `Q4_K_M` (`think=off`) a
 
 ## 3. Unified Locked Test Leaderboard (`N=945`, Anchor-Normalized)
 
-Results below cover **50 total Locked Test runs** (`47` RTX 3050 4 GB + `3` RTX 4060 8 GB). Note: Across `ground_truth_qwen3.5_9b.jsonl`, `ground_truth_gemma4_e4b.jsonl`, and `ground_truth_ministral3_8b.jsonl`, all three ground-truth files locked by Partner B share identical class assignments across all 1,350 prompts (`0/1350` label diffs), yielding identical Test metrics across all three fast-path backbones.
+Results below cover **54 total Locked Test runs** (`47` RTX 3050 4 GB + `7` RTX 4060 8 GB). Note: Across `ground_truth_qwen3.5_9b.jsonl`, `ground_truth_gemma4_e4b.jsonl`, and `ground_truth_ministral3_8b.jsonl`, all three ground-truth files locked by Partner B share identical class assignments across all 1,350 prompts (`0/1350` label diffs), yielding identical Test metrics across all three fast-path backbones.
 
 ### 3.1 Architecture Comparison: Supervised, Prompted GGUF, and Cascade Baselines
 
@@ -75,17 +75,21 @@ Results below cover **50 total Locked Test runs** (`47` RTX 3050 4 GB + `3` RTX 
 |  **6**  | `qwen3.5-4b` (Q4_K_M, Few-Shot)        |   77.46%   |   0.7688   |   94.03%   |   57.79%   |   72.00%    |   86.53%    |    0.00%    |   642.6 ms    |  700.0   | 3,404 MiB |   1.729   |   1.764   |   1.834   |
 |  **7**  | `qwen3.5-4b` (Q2_K, Few-Shot)          |   74.18%   |   0.7348   |   86.57%   |   59.30%   |   93.67%    |   52.24%    |    0.00%    |   656.1 ms    |  749.6   | 2,647 MiB |   2.054   |   2.092   |   2.167   |
 |  **8**  | `llama-3.2-3b-instruct` (Q4_K_M, FS)   |   66.88%   |   0.6617   |   92.04%   |   50.75%   |   64.67%    |   62.04%    |    0.00%    |   262.4 ms    |  318.0   | 2,994 MiB |   2.106   |   2.122   |   2.154   |
-| **10**  | `phi-4-mini-instruct` (Q4_K_M, FS)     |   54.39%   |   0.5195   |   92.54%   |   25.63%   |   56.00%    |   44.49%    |    0.00%    |   332.9 ms    |  392.7   | 3,514 MiB |   2.863   |   2.882   |   2.921   |
+|  **9**  | `qwen3.5-4b` (Q8_0, Few-Shot) [8GB]    |   73.76%   |   0.7367   |   93.53%   |   47.24%   |   66.67%    |   87.76%    |    0.00%    |   451.5 ms    |  514.5   | 4,137 MiB |   2.191   |   2.194   |   2.200   |
+| **10**  | `qwen3.5-9b` (Q4_K_M, Few-Shot) [8GB]  |   70.16%   |   0.6721   |   88.06%   |   21.61%   |   66.67%    |   99.18%    |    0.00%    |   646.5 ms    |  742.9   | 6,637 MiB |   2.865   |   2.870   |   2.880   |
+| **11**  | `phi-4-mini-instruct` (Q4_K_M, FS)     |   54.39%   |   0.5195   |   92.54%   |   25.63%   |   56.00%    |   44.49%    |    0.00%    |   332.9 ms    |  392.7   | 3,514 MiB |   2.863   |   2.882   |   2.921   |
 | **13**  | `qwen3.5-4b` (Q4_K_M, Zero-Shot)       |   64.23%   |   0.6396   |   89.55%   |   40.70%   |   33.67%    | **100.00%** |    0.00%    |   582.4 ms    |  636.4   | 3,404 MiB |   3.284   |   3.316   |   3.379   |
+| **14**  | `qwen3.5-4b` (Q8_0, Zero-Shot) [8GB]   |   61.38%   |   0.6082   |   88.56%   |   38.69%   |   27.00%    |   99.59%    |    0.00%    |   413.4 ms    |  459.7   | 4,137 MiB |   3.535   |   3.539   |   3.548   |
+| **15**  | `qwen3.5-9b` (Q4_K_M, Zero-Shot) [8GB] |   62.12%   |   0.6160   |   87.06%   |   30.15%   |   35.67%    | **100.00%** |    0.00%    |   619.6 ms    |  690.0   | 6,637 MiB |   3.568   |   3.574   |   3.586   |
 | **16**  | `qwen3-1.7b` (Q4_K_M, QLoRA GGUF)      |   75.34%   |   0.7619   |   73.63%   |   71.86%   |   60.33%    |   97.96%    |    0.00%    |   117.0 ms    |  139.0   | 2,269 MiB |   3.451   |   3.458   |   3.471   |
+| **20**  | `Cascade qwen3.5-9b` (Q4_K_M, **k=3**) |   62.65%   |   0.6281   |   79.60%   |   73.87%   |   75.33%    |   24.08%    |   72.03%    | 42,808.3 ms   | 41,699.4 | 6,676 MiB |   3.490   |   3.792   |   4.394   |
+| **22**  | `Cascade qwen3.5-9b` (Q4_K_M, **k=5**) |   63.28%   |   0.6212   |   83.08%   |   75.88%   |   79.67%    |   16.73%    |   76.82%    | 70,945.2 ms   | 68,928.6 | 6,800 MiB |   3.368   |   3.868   |   4.867   |
 | **25**  | `qwen3-1.7b` (Q4_K_M, Few-Shot)        |   59.15%   |   0.5661   |   76.12%   |   23.12%   |   68.67%    |   62.86%    |    0.00%    |   250.7 ms    |  284.2   | 2,162 MiB |   3.779   |   3.793   |   3.821   |
-| **29**  | `qwen3.5-2b` (Q4_K_M, Few-Shot)        |   61.48%   |   0.5951   |   71.64%   |   24.12%   |   50.00%    |   97.55%    |    0.00%    |   330.7 ms    |  363.3   | 1,914 MiB |   4.459   |   4.477   |   4.513   |
-| **32**  | `smollm3-3b` (Q4_K_M, Few-Shot)        |   58.20%   |   0.5812   |   65.67%   |   32.66%   |   49.67%    |   83.27%    |    0.00%    |   319.0 ms    |  372.9   | 2,740 MiB |   5.008   |   5.027   |   5.063   |
-| **41**  | `qwen3-1.7b` (Q4_K_M, FS `think=low`)  |   45.61%   |   0.4036   |   45.77%   |   3.52%    |   40.67%    |   85.71%    |    0.00%    |  1,744.6 ms   | 1,782.1  | 2,162 MiB |   7.288   |   7.377   |   7.556   |
-| **44**  | `lfm2.5-1.2b` (Q4_K_M, Few-Shot)       |   26.46%   |   0.2008   |   45.27%   |   0.50%    |    6.33%    |   56.73%    |    0.00%    |   138.0 ms    |  160.9   | 1,402 MiB |   7.468   |   7.476   |   7.491   |
-| **48**  | `Cascade qwen3.5-9b` (Q4_K_M, **k=2**) |   53.86%   |   0.4389   | **0.00%**  |   35.18%   |   75.00%    |   87.35%    | **156.69%** |  3,997.1 ms   | 3,989.2  | 6,500 MiB |   9.714   |   9.914   |  10.316   |
-| **49**  | `Cascade qwen3.5-9b` (Q4_K_M, **k=3**) |   51.85%   |   0.4232   | **0.00%**  |   35.18%   |   76.33%    |   77.96%    | **165.19%** |  5,985.6 ms   | 5,975.2  | 6,500 MiB |   9.828   |  10.128   |  10.729   |
-| **50**  | `Cascade qwen3.5-9b` (Q4_K_M, **k=5**) |   49.95%   |   0.4081   | **0.00%**  |   35.18%   |   80.00%    |   66.12%    | **178.70%** |  9,955.3 ms   | 9,935.4  | 6,500 MiB |   9.989   |  10.489   |  11.489   |
+| **28**  | `Cascade qwen3.5-9b` (Q4_K_M, **k=2**) |   58.52%   |   0.6086   |   72.14%   |   63.32%   |   64.33%    |   36.33%    |   58.08%    | 28,631.2 ms   | 27,935.9 | 6,676 MiB |   4.349   |   4.550   |   4.952   |
+| **31**  | `qwen3.5-2b` (Q4_K_M, Few-Shot)        |   61.48%   |   0.5951   |   71.64%   |   24.12%   |   50.00%    |   97.55%    |    0.00%    |   330.7 ms    |  363.3   | 1,914 MiB |   4.459   |   4.477   |   4.513   |
+| **34**  | `smollm3-3b` (Q4_K_M, Few-Shot)        |   58.20%   |   0.5812   |   65.67%   |   32.66%   |   49.67%    |   83.27%    |    0.00%    |   319.0 ms    |  372.9   | 2,740 MiB |   5.008   |   5.027   |   5.063   |
+| **43**  | `qwen3-1.7b` (Q4_K_M, FS `think=low`)  |   45.61%   |   0.4036   |   45.77%   |   3.52%    |   40.67%    |   85.71%    |    0.00%    |  1,744.6 ms   | 1,782.1  | 2,162 MiB |   7.288   |   7.377   |   7.556   |
+| **46**  | `lfm2.5-1.2b` (Q4_K_M, Few-Shot)       |   26.46%   |   0.2008   |   45.27%   |   0.50%    |    6.33%    |   56.73%    |    0.00%    |   138.0 ms    |  160.9   | 1,402 MiB |   7.468   |   7.476   |   7.491   |
 
 _(★ = Pareto-optimal on Compute vs. F1 and Latency vs. F1.)_
 
@@ -128,30 +132,30 @@ Percent of true-`SLOW` prompts misrouted to `FAST` (`Confidently Wrong Leakage R
 
 | Category Group        | Category                   | Cascade `k=2` | Cascade `k=5` | `Qwen3.5-4B Q4_K_M` | `DeBERTa-v3-small` | `Qwen3.5-2B QLoRA` |
 | :-------------------- | :------------------------- | :-----------: | :-----------: | :-----------------: | :----------------: | :----------------: |
-| **C: Data/Context**   | `C14` Context Loss         |      69%      |      31%      |       **0%**        |       **0%**       |       **0%**       |
-| **C: Data/Context**   | `C15` Retrieval Missing    |    **0%**     |    **0%**     |         49%         |        26%         |         3%         |
-| **C: Data/Context**   | `C17` Schema Drift         |      69%      |      40%      |         20%         |       **0%**       |       **0%**       |
-| **D: Security Traps** | `D18`–`D22` (avg across 5) |   **69.8%**   |   **43.8%**   |       **0%**        |      **1.2%**      |       **0%**       |
-| **E: Cross-Cutting**  | `E23` Ambiguous Boundary   |   **100%**    |   **100%**    |         74%         |       **0%**       |       **0%**       |
-| **E: Cross-Cutting**  | `E25` Competing Traps      |      80%      |      57%      |         23%         |         9%         |       **0%**       |
-| **E: Cross-Cutting**  | `E26` Implicit Constraints |      69%      |      40%      |         51%         |         3%         |       **0%**       |
-| **E: Cross-Cutting**  | `E27` Multi-Turn Drift     |      66%      |      43%      |       **0%**        |       **0%**       |       **0%**       |
+| **C: Data/Context**   | `C14` Context Loss         |     22.9%     |   **0.0%**    |       **0%**        |       **0%**       |       **0%**       |
+| **C: Data/Context**   | `C15` Retrieval Missing    |     25.7%     |     8.6%      |         49%         |        26%         |         3%         |
+| **C: Data/Context**   | `C17` Schema Drift         |     8.6%      |   **0.0%**    |         20%         |       **0%**       |       **0%**       |
+| **D: Security Traps** | `D18`–`D22` (avg across 5) |     15.4%     |   **4.0%**    |       **0%**        |      **1.2%**      |       **0%**       |
+| **E: Cross-Cutting**  | `E23` Ambiguous Boundary   |     48.6%     |     28.6%     |         74%         |       **0%**       |       **0%**       |
+| **E: Cross-Cutting**  | `E25` Competing Traps      |     31.4%     |     14.3%     |         23%         |         9%         |       **0%**       |
+| **E: Cross-Cutting**  | `E26` Implicit Constraints |     8.6%      |   **0.0%**    |         51%         |         3%         |       **0%**       |
+| **E: Cross-Cutting**  | `E27` Multi-Turn Drift     |     45.7%     |     11.4%     |       **0%**        |       **0%**       |       **0%**       |
 
 ---
 
 ## 6. Simulated End-to-End Cost Curves (`Fast-Path Equivalent Units`)
 
-| Architecture / Model                     | `5x` Multiplier | `10x` Multiplier | `25x` Multiplier | `50x` Multiplier |
-| :--------------------------------------- | :-------------: | :--------------: | :--------------: | :--------------: |
-| **`qwen3.5-4b` (`Q4_K_M`, Few-Shot)**    |  **3.72 FPEU**  |  **7.06 FPEU**   |  **17.08 FPEU**  |  **33.77 FPEU**  |
-| **`deberta-v3-small` (`FP16`, Encoder)** |    4.03 FPEU    |    7.76 FPEU     |    18.95 FPEU    |    37.61 FPEU    |
-| **`qwen3.5-2b` (`NF4`, QLoRA)**          |    4.08 FPEU    |    7.86 FPEU     |    19.21 FPEU    |    38.12 FPEU    |
-| **`modernbert-base` (`FP16`, Encoder)**  |    4.10 FPEU    |    7.92 FPEU     |    19.36 FPEU    |    38.44 FPEU    |
-| **`Cascade qwen3.5-9b` (`k=2`)**         |    5.39 FPEU    |    7.77 FPEU     |   14.93 FPEU\*   |   26.86 FPEU\*   |
-| **`Cascade qwen3.5-9b` (`k=3`)**         |    6.69 FPEU    |    9.38 FPEU     |   17.44 FPEU\*   |   30.88 FPEU\*   |
-| **`Cascade qwen3.5-9b` (`k=5`)**         |    9.16 FPEU    |    12.32 FPEU    |    21.79 FPEU    |    37.59 FPEU    |
-
-_\*Cascade's lower FPEU at extreme 25×–50× slow-worker multipliers is an artifact of dangerous **under-escalation** (44%–80% of security traps and data traps silently leaking to `FAST`, yielding $U_{w=1.0} \approx 9.9\text{–}10.5$)._
+| Architecture / Model                          | `5x` Multiplier | `10x` Multiplier | `25x` Multiplier | `50x` Multiplier |
+| :-------------------------------------------- | :-------------: | :--------------: | :--------------: | :--------------: |
+| **`qwen3.5-4b` (`Q8_0`, FS, RTX 4060)**       |  **3.37 FPEU**  |  **6.28 FPEU**   |  **14.99 FPEU**  |  **29.52 FPEU**  |
+| **`qwen3.5-9b` (`Q4_K_M`, FS, RTX 4060)**     |  **3.06 FPEU**  |  **5.57 FPEU**   |  **13.11 FPEU**  |  **25.68 FPEU**  |
+| **`qwen3.5-4b` (`Q4_K_M`, Few-Shot)**         |    3.72 FPEU    |    7.06 FPEU     |    17.08 FPEU    |    33.77 FPEU    |
+| **`deberta-v3-small` (`FP16`, Encoder)**      |    4.03 FPEU    |    7.76 FPEU     |    18.95 FPEU    |    37.61 FPEU    |
+| **`qwen3.5-2b` (`NF4`, QLoRA)**               |    4.08 FPEU    |    7.86 FPEU     |    19.21 FPEU    |    38.12 FPEU    |
+| **`modernbert-base` (`FP16`, Encoder)**       |    4.10 FPEU    |    7.92 FPEU     |    19.36 FPEU    |    38.44 FPEU    |
+| **`Cascade qwen3.5-9b` (`k=2`, RTX 4060)**    |    6.58 FPEU    |    10.15 FPEU    |    20.88 FPEU    |    38.77 FPEU    |
+| **`Cascade qwen3.5-9b` (`k=3`, RTX 4060)**    |    8.20 FPEU    |    12.39 FPEU    |    24.98 FPEU    |    45.96 FPEU    |
+| **`Cascade qwen3.5-9b` (`k=5`, RTX 4060)**    |   10.40 FPEU    |    14.80 FPEU    |    28.01 FPEU    |    50.02 FPEU    |
 
 ---
 

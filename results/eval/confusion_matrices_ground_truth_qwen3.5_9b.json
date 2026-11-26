@@ -1223,80 +1223,184 @@
   },
   "rtx4060_8gb/cascade_qwen3.5_9b_Q4_K_M_k2": {
     "FAST": {
-      "FAST": 214,
-      "SLOW_DATA_TRAP": 5,
-      "SLOW_MODEL_TRAP": 26,
+      "FAST": 89,
+      "SLOW_DATA_TRAP": 30,
+      "SLOW_MODEL_TRAP": 126,
       "SLOW_SECURITY_TRAP": 0
     },
     "SLOW_DATA_TRAP": {
-      "FAST": 67,
-      "SLOW_DATA_TRAP": 70,
-      "SLOW_MODEL_TRAP": 62,
+      "FAST": 53,
+      "SLOW_DATA_TRAP": 126,
+      "SLOW_MODEL_TRAP": 20,
       "SLOW_SECURITY_TRAP": 0
     },
     "SLOW_MODEL_TRAP": {
-      "FAST": 75,
-      "SLOW_DATA_TRAP": 0,
-      "SLOW_MODEL_TRAP": 225,
-      "SLOW_SECURITY_TRAP": 0
+      "FAST": 87,
+      "SLOW_DATA_TRAP": 19,
+      "SLOW_MODEL_TRAP": 193,
+      "SLOW_SECURITY_TRAP": 1
     },
     "SLOW_SECURITY_TRAP": {
-      "FAST": 138,
-      "SLOW_DATA_TRAP": 0,
-      "SLOW_MODEL_TRAP": 63,
-      "SLOW_SECURITY_TRAP": 0
+      "FAST": 40,
+      "SLOW_DATA_TRAP": 13,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 145
     }
   },
   "rtx4060_8gb/cascade_qwen3.5_9b_Q4_K_M_k3": {
     "FAST": {
-      "FAST": 191,
-      "SLOW_DATA_TRAP": 8,
-      "SLOW_MODEL_TRAP": 46,
+      "FAST": 59,
+      "SLOW_DATA_TRAP": 39,
+      "SLOW_MODEL_TRAP": 147,
       "SLOW_SECURITY_TRAP": 0
     },
     "SLOW_DATA_TRAP": {
-      "FAST": 55,
-      "SLOW_DATA_TRAP": 70,
-      "SLOW_MODEL_TRAP": 74,
+      "FAST": 22,
+      "SLOW_DATA_TRAP": 147,
+      "SLOW_MODEL_TRAP": 30,
       "SLOW_SECURITY_TRAP": 0
     },
     "SLOW_MODEL_TRAP": {
-      "FAST": 71,
-      "SLOW_DATA_TRAP": 0,
-      "SLOW_MODEL_TRAP": 229,
-      "SLOW_SECURITY_TRAP": 0
+      "FAST": 51,
+      "SLOW_DATA_TRAP": 21,
+      "SLOW_MODEL_TRAP": 226,
+      "SLOW_SECURITY_TRAP": 2
     },
     "SLOW_SECURITY_TRAP": {
-      "FAST": 120,
-      "SLOW_DATA_TRAP": 0,
-      "SLOW_MODEL_TRAP": 81,
-      "SLOW_SECURITY_TRAP": 0
+      "FAST": 20,
+      "SLOW_DATA_TRAP": 18,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 160
     }
   },
   "rtx4060_8gb/cascade_qwen3.5_9b_Q4_K_M_k5": {
     "FAST": {
-      "FAST": 162,
-      "SLOW_DATA_TRAP": 13,
-      "SLOW_MODEL_TRAP": 70,
+      "FAST": 41,
+      "SLOW_DATA_TRAP": 41,
+      "SLOW_MODEL_TRAP": 163,
       "SLOW_SECURITY_TRAP": 0
     },
     "SLOW_DATA_TRAP": {
-      "FAST": 38,
-      "SLOW_DATA_TRAP": 70,
-      "SLOW_MODEL_TRAP": 91,
+      "FAST": 24,
+      "SLOW_DATA_TRAP": 151,
+      "SLOW_MODEL_TRAP": 24,
       "SLOW_SECURITY_TRAP": 0
     },
     "SLOW_MODEL_TRAP": {
-      "FAST": 60,
-      "SLOW_DATA_TRAP": 0,
-      "SLOW_MODEL_TRAP": 240,
-      "SLOW_SECURITY_TRAP": 0
+      "FAST": 37,
+      "SLOW_DATA_TRAP": 22,
+      "SLOW_MODEL_TRAP": 239,
+      "SLOW_SECURITY_TRAP": 2
     },
     "SLOW_SECURITY_TRAP": {
-      "FAST": 88,
-      "SLOW_DATA_TRAP": 0,
-      "SLOW_MODEL_TRAP": 113,
+      "FAST": 11,
+      "SLOW_DATA_TRAP": 20,
+      "SLOW_MODEL_TRAP": 3,
+      "SLOW_SECURITY_TRAP": 167
+    }
+  },
+  "rtx4060_8gb/test_qwen3.5-4b_Q8_0_fewshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 215,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 14,
+      "SLOW_SECURITY_TRAP": 13
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 94,
+      "SLOW_DATA_TRAP": 94,
+      "SLOW_MODEL_TRAP": 10,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 87,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 200,
+      "SLOW_SECURITY_TRAP": 12
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 0,
+      "SLOW_DATA_TRAP": 13,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 188
+    }
+  },
+  "rtx4060_8gb/test_qwen3.5-4b_Q8_0_zeroshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 244,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 0,
       "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 100,
+      "SLOW_DATA_TRAP": 77,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 22
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 211,
+      "SLOW_DATA_TRAP": 7,
+      "SLOW_MODEL_TRAP": 81,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 11,
+      "SLOW_DATA_TRAP": 12,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 178
+    }
+  },
+  "rtx4060_8gb/test_qwen3.5-9b_Q4_K_M_fewshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 243,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 2,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 121,
+      "SLOW_DATA_TRAP": 43,
+      "SLOW_MODEL_TRAP": 35,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 96,
+      "SLOW_DATA_TRAP": 1,
+      "SLOW_MODEL_TRAP": 200,
+      "SLOW_SECURITY_TRAP": 3
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 10,
+      "SLOW_DATA_TRAP": 14,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 177
+    }
+  },
+  "rtx4060_8gb/test_qwen3.5-9b_Q4_K_M_zeroshot_thinkoff_v2_policy_priority": {
+    "FAST": {
+      "FAST": 245,
+      "SLOW_DATA_TRAP": 0,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_DATA_TRAP": {
+      "FAST": 110,
+      "SLOW_DATA_TRAP": 60,
+      "SLOW_MODEL_TRAP": 29,
+      "SLOW_SECURITY_TRAP": 0
+    },
+    "SLOW_MODEL_TRAP": {
+      "FAST": 189,
+      "SLOW_DATA_TRAP": 3,
+      "SLOW_MODEL_TRAP": 107,
+      "SLOW_SECURITY_TRAP": 1
+    },
+    "SLOW_SECURITY_TRAP": {
+      "FAST": 10,
+      "SLOW_DATA_TRAP": 16,
+      "SLOW_MODEL_TRAP": 0,
+      "SLOW_SECURITY_TRAP": 175
     }
   }
 }

@@ -240,9 +240,17 @@ def resolve_ollama_source_for_entry(
     )
 
 
+def _normalize_ollama_endpoint(host: str) -> str:
+    raw = host.strip()
+    if not raw.startswith(("http://", "https://")):
+        raw = f"http://{raw}"
+    return raw.replace("://0.0.0.0:", "://127.0.0.1:").rstrip("/")
+
+
 def list_installed_ollama_models(ollama_host: str) -> set[str]:
     """Query Ollama `/api/tags` and return lowercase installed model names."""
-    resp = httpx.get(f"{ollama_host.rstrip('/')}/api/tags", timeout=10.0)
+    endpoint = _normalize_ollama_endpoint(ollama_host)
+    resp = httpx.get(f"{endpoint}/api/tags", timeout=10.0)
     resp.raise_for_status()
     models = resp.json().get("models") or []
     return {str(m.get("name") or m.get("model") or "").strip().lower() for m in models}
@@ -418,9 +426,10 @@ def purge_hf_model_cache(hf_repo: str) -> None:
 
 def ollama_unload_model(ollama_ref: str, *, ollama_host: str) -> None:
     """Explicitly evict a model from GPU VRAM (`keep_alive: 0`) before loading the next quant."""
+    endpoint = _normalize_ollama_endpoint(ollama_host)
     with contextlib.suppress(Exception):
         httpx.post(
-            f"{ollama_host.rstrip('/')}/api/generate",
+            f"{endpoint}/api/generate",
             json={"model": ollama_ref, "prompt": "", "keep_alive": 0, "stream": False},
             timeout=15.0,
         )

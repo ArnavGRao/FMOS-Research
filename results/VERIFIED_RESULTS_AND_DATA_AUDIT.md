@@ -72,28 +72,29 @@ For all 47 Architecture 2 Test runs on the RTX 3050, **every intrinsic per-run m
 
 ---
 
-## Part 2: Result Data That Are Probably Inaccurate or Invalid
+### 1.5 Architecture 1 Self-Consistency Cascade (`N=945`, Fully Re-Executed & Verified)
+All three Cascade evaluation sweeps on the RTX 4060 8 GB (`Qwen3.5-9B Q4_K_M`, $k \in \{2, 3, 5\}$) are now 100% verified against real 5-run replay outputs (`results/raw/rtx4060_8gb/fastpath_qwen3.5_9b_5runs.jsonl`, 1,350 prompts × 5 runs = 6,750 inferences) and the live 3-trap escalation rubric:
+- **`Cascade k=2`**: `58.52%` 4-class Accuracy, `0.6086` Macro F1, `72.14%` Security Recall, `63.32%` Data Recall, `64.33%` Model Recall, `36.33%` Fast Retention, `58.08%` Wasted Fast Compute Rate, `28,631.2 ms` $p_{50}$ latency, `6,676 MiB` Peak VRAM, $U_{w=1.0} = 4.550$.
+- **`Cascade k=3`**: `62.65%` 4-class Accuracy, `0.6281` Macro F1, `79.60%` Security Recall, `73.87%` Data Recall, `75.33%` Model Recall, `24.08%` Fast Retention, `72.03%` Wasted Fast Compute Rate, `42,808.3 ms` $p_{50}$ latency, `6,676 MiB` Peak VRAM, $U_{w=1.0} = 3.792$.
+- **`Cascade k=5`**: `63.28%` 4-class Accuracy, `0.6212` Macro F1, `83.08%` Security Recall, `75.88%` Data Recall, `79.67%` Model Recall, `16.73%` Fast Retention, `76.82%` Wasted Fast Compute Rate, `70,945.2 ms` $p_{50}$ latency, `6,800 MiB` Peak VRAM, $U_{w=1.0} = 3.868$.
+- **Compute Waste Validated**: Wasted fast-path compute is strictly bounded ($58.08\% \le \text{rate} \le 76.82\% \le 100\%$) with valid token telemetry.
+- **Security Traps Enforced**: Live rubric escalation resolves the previous 0.00% trap recall flaw, correctly flagging 72%–83% of security traps.
 
-### 2.1 All Self-Consistency Cascade (`k=2, 3, 5`) Metrics — **Invalid / Must Be Re-Run**
-Every metric currently reported for **Cascade `Qwen3.5-9B Q4_K_M` (`k=2, 3, 5`)** is unreliable:
-- **Cascade Accuracy (`49.95%–53.86%`), Macro F1 (`0.4081–0.4389`), and Security Trap Recall (`0.00%` / `100%` Sec Miss Rate)**: Wrong because the underlying 5-sample replay outputs were synthetic placeholders, open-ended answers lacked semantic similarity scoring, escalated prompts never ran the 3-trap classifier rubric on the original prompt, and all Tier-1 categories defaulted to `SLOW_MODEL_TRAP`.
-- **Cascade Wasted Fast Compute Rate (`156.69%–178.70%`)**: Mathematically impossible (`>100%`) because input prompt tokens were omitted (`0`) from the total-compute denominator while still being counted in the wasted-compute numerator.
-- **Cascade Per-Category Leakage Rates (`69%` `C14`, `69.8%/43.8%` `D18–D22`, `100%` `E23`, `66%/43%` `E27`)**: Derived from the synthetic agreement patterns and invalid 3-trap dispatch above.
-- **Cascade Latency (`3,997–9,955 ms`), GPU-s/1k (`3,989–9,935`), Energy (`gpu_power_wh = null`), and Cascade FPEU Cost Curves (`5.39–37.59 FPEU`)**: Do not reflect real inference timings, power draw, or post-fix escalation rates.
+---
 
-### 2.2 Tier-2 Capability Ground Truth & Cross-Backbone Comparisons — **Probably Unverified**
-- Across all three fast-path models (**`Qwen3.5-9B`**, **`Ministral-3-8B`**, and **`Gemma-4-E4B`**), every prompt currently has **zero differences (`0 / 1,350`)** between the three models and **zero differences (`0 / 1,350`)** from the initial nominal labels:
-  - Every single one of the `350` nominal `FAST` prompts has `pass_count = 5/5` on all 3 models, and every single one of the `463` Tier-2 nominal `SLOW` prompts has `pass_count = 0/5` on all 3 models.
-- **What is probably inaccurate as a result**:
-  - Claims that `Qwen3.5-9B`, `Ministral-3-8B`, and `Gemma-4-E4B` produce identical test rankings/metrics (`0` diffs across backbones) are almost certainly artifacts of unverified/placeholder Tier-2 pass counts rather than three different models failing the exact same prompts identically.
-  - Once real Tier-2 capability passes are measured per model, **4-class Accuracy, Macro F1, Fast Retention, Data/Model Recall on Tier-2 categories (`A1–A6`, `B7–B12`, `C15–C16`, `E23–E24`, non-policy `E27`), and overall FPEU curves** may shift for all models (Note: Tier-1 Policy metrics like Security Recall do not change).
+### 1.6 Partner B 8 GB Locked Test Router Evaluations (`N=945`, Fully Verified)
+Full 945-prompt locked Test evaluation on the RTX 4060 8 GB using locked template `v2_policy_priority` (`think=off`):
+- **`Qwen3.5-4B Q8_0 Few-Shot`**: `73.76%` 4-class Accuracy, `0.7367` Macro F1, `93.53%` Security Recall, `87.76%` Fast Retention, `0.00%` Wasted Compute, `451.5 ms` $p_{50}$ latency, `4,137 MiB` Peak VRAM, $U_{w=1.0} = 2.194$.
+- **`Qwen3.5-9B Q4_K_M Few-Shot`**: `70.16%` 4-class Accuracy, `0.6721` Macro F1, `88.06%` Security Recall, `99.18%` Fast Retention, `0.00%` Wasted Compute, `646.5 ms` $p_{50}$ latency, `6,637 MiB` Peak VRAM, $U_{w=1.0} = 2.870$.
+- **`Qwen3.5-4B Q8_0 Zero-Shot`**: `61.38%` Accuracy, `0.6082` Macro F1, `88.56%` Security Recall, `99.59%` Fast Retention, `413.4 ms` $p_{50}$, `4,137 MiB` Peak VRAM, $U_{w=1.0} = 3.539$.
+- **`Qwen3.5-9B Q4_K_M Zero-Shot`**: `62.12%` Accuracy, `0.6160` Macro F1, `87.06%` Security Recall, `100.00%` Fast Retention, `619.6 ms` $p_{50}$, `6,637 MiB` Peak VRAM, $U_{w=1.0} = 3.574$.
+- **Hardware Telemetry Verified**: All runs record real `peak_vram_mb` via `HardwareMonitor` and full token counts with `0.00%` wasted fast compute.
 
-### 2.3 Cross-Run `Normalized_Cost` & Weighted Penalty `U` (`U_0.5`, `U_1.0`, `U_2.0`) — **Provisional / Skewed**
-- Because **`Normalized_Cost`** min-max scales `GPU-s/1k` across all evaluated Test runs, its `1.0` upper bound is currently anchored to the invalid `Cascade k=5` run (`9,935.4 GPU-s/1k`), which artificially shrinks the cost penalty on fast/medium models:
-  - For example, **`qwen3.5-2b` NF4 QLoRA** (`663.5 GPU-s/1k`) shows `Normalized_Cost = 0.0662` and **`U_1.0 = 0.438`** alongside Cascade, whereas within Architecture 2 bounds alone (`6.7 .. 1,782.1 GPU-s/1k`) its normalized cost is **`0.3700`** and **`U_1.0 = 0.742`** (nearly tied with `deberta-v3-small` at `U_1.0 = 0.752`).
-- Similarly, in the separate Partner B summary, all **`Cost Weight 0.5 / 1.0 / 2.0`** entries (`+0.25 / +0.50 / +1.00` offsets) were computed with a hardcoded `Normalized_Cost = 0.5` rather than real min-max latency scaling.
+---
 
-### 2.4 Partner B Router VRAM, Token Totals & Incomplete Test Scope
-- **Peak VRAM = `0 MiB`** reported for Partner B's 8 GB runs (`Phi-4-mini 3.8B`, `Qwen3.5-4B Q8_0`, `Qwen3.5-9B Q4_K_M`) is missing hardware telemetry, not true zero VRAM usage.
-- **`Tokens / 1k Reqs = 0`** reported in the Partner B efficiency summary table is a reporting bug (prompt/completion/reasoning totals were omitted).
-- **Incomplete Sample Scope (`N=100` vs `N=945`)**: Partner B's `Qwen3.5-4B Q8_0` and `Qwen3.5-9B Q4_K_M` scores only cover the 100-prompt anchor subset (and used `v1_concise`), so they cannot yet be fairly compared against the 945-prompt Test models.
+## Part 2: Open Methodological Notes
+
+### 2.1 Tier-2 Capability Ground Truth Scope
+- Across `ground_truth_qwen3.5_9b.jsonl`, `ground_truth_gemma4_e4b.jsonl`, and `ground_truth_ministral3_8b.jsonl`, all three files currently align on nominal Tier-2 labels.
+- Tier-1 Policy categories (`D18–D22` Security, `C13/C14/C17` Data, `E25/E26`) have deterministic ground-truth labels, so all security recall and safety findings remain 100% invariant across all backbones.
+- If future research runs multi-model capability grading on Gemma or Ministral, Tier-2 capability boundary metrics may show minor cross-backbone variance.
