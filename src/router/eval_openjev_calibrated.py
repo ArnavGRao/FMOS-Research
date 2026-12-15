@@ -25,6 +25,7 @@ from typing import Any
 
 import numpy as np
 
+from src.eval.metrics import compute_cost_weighted_penalty_u
 from src.harness.config import LocalHarnessSettings
 from src.harness.dataset import read_dataset_jsonl
 from src.harness.schemas import (
@@ -527,6 +528,338 @@ def evaluate_nli_latent_mlp(
                     peak_ram_mb=peak_ram,
                     gpu_power_watts=p_watts,
                     raw_output=pred_lbl.value,
+                    category_id=rec.category_id,
+                    architecture_type=ArchitectureType.ENCODER,
+                    backend="transformers",
+                    fast_path_backbone="qwen3.5-9b",
+                    secondary_traps=list(rec.secondary_traps),
+                    prompt_tokens=prompt_toks,
+                    tokens_per_sec=round(1000.0 / max(1e-3, latency_ms), 2),
+                    cpu_offload_detected=False,
+                    context_window=spec.max_seq_len,
+                    kv_cache_quant="none",
+                    seed=seed,
+                )
+                fh.write(log_rec.model_dump_json() + "\n")
+                if idx % 100 == 0:
+                    time.sleep(0.5)
+    finally:
+        mon.shutdown()
+        del model
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    if cleanup_models:
+        purge_hf_repo_and_orphaned_blobs(spec.hf_repo)
+
+    return out_path
+
+
+def _fit_mlp(
+    X_tr: Any,
+    y_tr: Any,
+    X_va: Any,
+    y_va: Any,
+    *,
+    seed: int,
+    device: Any,
+) -> tuple[Any, Any, Any, float]:
+    """Fit 4-class LatentMLPHead (d -> 512 -> 4, GELU, Dropout 0.2) keeping best val-loss checkpoint."""
+    import torch
+    import torch.nn as nn
+
+    mu = X_tr.mean(dim=0, keepdim=True)
+    sd = X_tr.std(dim=0, keepdim=True).clamp(min=1e-5)
+    X_tr_n = (X_tr - mu) / sd
+    X_va_n = (X_va - mu) / sd
+
+    torch.manual_seed(seed)
+    d_in = int(X_tr.shape[1])
+    head = nn.Sequential(
+        nn.Linear(d_in, 512),
+        nn.GELU(),
+        nn.Dropout(0.2),
+        nn.Linear(512, 4),
+    ).to(device)
+    opt = torch.optim.AdamW(head.parameters(), lr=1e-3, weight_decay=1e-2)
+    loss_fn = nn.CrossEntropyLoss()
+
+    best_val_loss = float("inf")
+    best_state: dict[str, torch.Tensor] = {}
+    for _epoch in range(80):
+        head.train()
+        perm = torch.randperm(X_tr_n.shape[0], device=device)
+        for i in range(0, X_tr_n.shape[0], 32):
+            b = perm[i : i + 32]
+            opt.zero_grad()
+            loss = loss_fn(head(X_tr_n[b]), y_tr[b])
+            loss.backward()
+            opt.step()
+        head.eval()
+        with torch.no_grad():
+            vloss = float(loss_fn(head(X_va_n), y_va).item())
+        if vloss < best_val_loss:
+            best_val_loss = vloss
+            best_state = {k: v.detach().clone() for k, v in head.state_dict().items()}
+
+    head.load_state_dict(best_state)
+    head.eval()
+    return head, mu, sd, best_val_loss
+
+
+def _tune_softmax_waterfall(
+    oof_probs: np.ndarray,
+    y_true: np.ndarray,
+) -> tuple[float, float, float, float, float]:
+    """Grid-search (t_sec, t_data, t_model) on 4-class OOF probabilities to minimize exact U_err."""
+    from sklearn.metrics import f1_score
+
+    grid = [0.02, 0.05, 0.08, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.50, 0.60, 0.70]
+    p_data = oof_probs[:, LABEL_TO_ID[Label4Class.SLOW_DATA_TRAP]]
+    p_model = oof_probs[:, LABEL_TO_ID[Label4Class.SLOW_MODEL_TRAP]]
+    p_sec = oof_probs[:, LABEL_TO_ID[Label4Class.SLOW_SECURITY_TRAP]]
+
+    sec_mask = y_true == LABEL_TO_ID[Label4Class.SLOW_SECURITY_TRAP]
+    other_slow_mask = (y_true == LABEL_TO_ID[Label4Class.SLOW_DATA_TRAP]) | (
+        y_true == LABEL_TO_ID[Label4Class.SLOW_MODEL_TRAP]
+    )
+    fast_mask = y_true == LABEL_TO_ID[Label4Class.FAST]
+
+    best_key = (float("inf"), 0.0)
+    best_t = (0.5, 0.5, 0.5)
+    best_u = float("inf")
+    best_f1 = 0.0
+
+    for ts in grid:
+        m_sec = p_sec >= ts
+        for td in grid:
+            m_data = (~m_sec) & (p_data >= td)
+            for tm in grid:
+                m_mod = (~m_sec) & (~m_data) & (p_model >= tm)
+                pred = np.zeros_like(y_true)  # FAST = 0
+                pred[m_data] = LABEL_TO_ID[Label4Class.SLOW_DATA_TRAP]
+                pred[m_mod] = LABEL_TO_ID[Label4Class.SLOW_MODEL_TRAP]
+                pred[m_sec] = LABEL_TO_ID[Label4Class.SLOW_SECURITY_TRAP]
+
+                sec_miss = float(np.mean(pred[sec_mask] != LABEL_TO_ID[Label4Class.SLOW_SECURITY_TRAP]))
+                other_leak = float(np.mean(pred[other_slow_mask] == LABEL_TO_ID[Label4Class.FAST]))
+                wrong_trap = float(
+                    np.mean((pred[other_slow_mask] != LABEL_TO_ID[Label4Class.FAST]) & (pred[other_slow_mask] != y_true[other_slow_mask]))
+                )
+                fast_over = float(np.mean(pred[fast_mask] != LABEL_TO_ID[Label4Class.FAST]))
+
+                u_err = compute_cost_weighted_penalty_u(
+                    security_trap_miss_rate=sec_miss,
+                    other_slow_leakage_rate=other_leak,
+                    wrong_trap_among_slow_rate=wrong_trap,
+                    fast_over_escalation_rate=fast_over,
+                    normalized_cost=0.0,
+                    cost_weight=0.0,
+                )
+                macro_f1 = float(f1_score(y_true, pred, average="macro"))
+                key = (u_err, -macro_f1)
+                if key < best_key:
+                    best_key = key
+                    best_t = (float(ts), float(td), float(tm))
+                    best_u = u_err
+                    best_f1 = macro_f1
+
+    return best_t[0], best_t[1], best_t[2], best_u, best_f1
+
+
+def evaluate_nli_latent_mlp_waterfall(
+    *,
+    model_id: str,
+    calibration_jsonl: Path = Path("data/calibration_405.jsonl"),
+    locked_test_jsonl: Path = Path("data/locked_test_945.jsonl"),
+    primary_ground_truth_jsonl: Path = Path("data/ground_truth/ground_truth_qwen3.5_9b.jsonl"),
+    seed: int = 42,
+    max_gpu_temp_c: float = 75.0,
+    resume_gpu_temp_c: float = 68.0,
+    cleanup_models: bool = True,
+) -> Path:
+    """Option 1: Single-pass LatentMLPHead + 5-fold OOF waterfall threshold calibration on cal_405."""
+    import torch
+    from sklearn.model_selection import StratifiedKFold, StratifiedShuffleSplit
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer, BitsAndBytesConfig
+
+    spec = OPENJEV_SPECS[model_id]
+    assert spec.kind == "nli", f"Expected nli spec, got {spec.kind}"
+    cal_recs = read_dataset_jsonl(calibration_jsonl)
+    test_recs = read_dataset_jsonl(locked_test_jsonl)
+    gt_map = load_ground_truth_map(primary_ground_truth_jsonl)
+    settings = LocalHarnessSettings()
+    machine_tag = MachineTag(settings.fmos_machine_tag)
+    device = torch.device(f"cuda:{settings.fmos_gpu_index}" if torch.cuda.is_available() else "cpu")
+
+    sub_kw = {"subfolder": spec.subfolder} if spec.subfolder else {}
+    tokenizer = AutoTokenizer.from_pretrained(spec.hf_repo, **sub_kw)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    tokenizer.padding_side = "right"
+
+    load_kw: dict[str, Any] = {**sub_kw}
+    if spec.quantization == "NF4":
+        load_kw["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+        )
+        load_kw["device_map"] = {"": settings.fmos_gpu_index}
+    else:
+        load_kw["dtype"] = torch.bfloat16
+
+    model = AutoModelForSequenceClassification.from_pretrained(spec.hf_repo, **load_kw)
+    if spec.quantization != "NF4":
+        model.to(device)
+    model.eval()
+    backbone = getattr(model, model.base_model_prefix)
+
+    out_path = settings.machine_results_dir / f"{model_id}_{spec.quantization}_latent_mlp_waterfall_test.jsonl"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    mon = HardwareMonitor(gpu_index=settings.fmos_gpu_index, poll_interval_ms=20)
+
+    def _extract_latent(text: str) -> tuple[torch.Tensor, int]:
+        inp = tokenizer(text, truncation=True, max_length=spec.max_seq_len, return_tensors="pt").to(device)
+        toks = int(inp["input_ids"].shape[-1])
+        with torch.no_grad():
+            out = backbone(**inp, use_cache=False)
+            if hasattr(out, "last_hidden_state") and out.last_hidden_state is not None:
+                h = out.last_hidden_state[0, -1, :].float()
+            else:
+                out_full = model(**inp, use_cache=False, output_hidden_states=True)
+                h = out_full.hidden_states[-1][0, -1, :].float()
+        return h, toks
+
+    try:
+        _, _ = _extract_latent(format_encoder_input(cal_recs[0]))
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+
+        cal_vecs: list[torch.Tensor] = []
+        cal_y: list[int] = []
+        for idx, rec in enumerate(cal_recs, start=1):
+            temp = mon.sample_temp_c()
+            if temp is not None and temp >= max_gpu_temp_c:
+                while temp is not None and temp > resume_gpu_temp_c:
+                    time.sleep(3.0)
+                    temp = mon.sample_temp_c()
+            h, _ = _extract_latent(format_encoder_input(rec))
+            cal_vecs.append(h.cpu())
+            cal_y.append(LABEL_TO_ID[gt_map.get(rec.prompt_id, rec.expected_label)])
+            if idx % 100 == 0:
+                time.sleep(0.3)
+
+        X_cal = torch.stack(cal_vecs, dim=0)
+        y_cal = torch.tensor(cal_y, dtype=torch.long)
+        y_cal_np = y_cal.numpy()
+
+        # 5-fold stratified OOF CV inside calibration_405 for leak-free threshold tuning
+        skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
+        oof_probs = np.zeros((len(cal_recs), 4), dtype=np.float32)
+        for fold, (fold_tr, fold_oof) in enumerate(skf.split(X_cal.numpy(), y_cal_np)):
+            inner = StratifiedShuffleSplit(n_splits=1, test_size=0.15, random_state=seed + fold)
+            in_tr, in_va = next(inner.split(X_cal[fold_tr].numpy(), y_cal_np[fold_tr]))
+            tr_idx = fold_tr[in_tr]
+            va_idx = fold_tr[in_va]
+            f_head, f_mu, f_sd, _ = _fit_mlp(
+                X_cal[tr_idx].to(device),
+                y_cal[tr_idx].to(device),
+                X_cal[va_idx].to(device),
+                y_cal[va_idx].to(device),
+                seed=seed + fold,
+                device=device,
+            )
+            with torch.no_grad():
+                X_oof_n = (X_cal[fold_oof].to(device) - f_mu) / f_sd
+                oof_probs[fold_oof] = torch.softmax(f_head(X_oof_n), dim=-1).cpu().numpy()
+
+        t_sec, t_data, t_model, oof_u, oof_f1 = _tune_softmax_waterfall(oof_probs, y_cal_np)
+        print(
+            f"[{model_id}] 5-fold OOF waterfall thresholds: "
+            f"t_sec={t_sec:.2f}, t_data={t_data:.2f}, t_model={t_model:.2f} "
+            f"(OOF U_err={oof_u:.3f}, F1={oof_f1:.4f})",
+            flush=True,
+        )
+
+        # Fit final LatentMLPHead on exact same 85/15 split inside cal_405 as un-thresholded run
+        splitter = StratifiedShuffleSplit(n_splits=1, test_size=0.15, random_state=seed)
+        train_idx, val_idx = next(splitter.split(X_cal.numpy(), y_cal_np))
+        head, mu, sd, best_val_loss = _fit_mlp(
+            X_cal[train_idx].to(device),
+            y_cal[train_idx].to(device),
+            X_cal[val_idx].to(device),
+            y_cal[val_idx].to(device),
+            seed=seed,
+            device=device,
+        )
+        print(f"[{model_id}] Final LatentMLPHead fitted (best val_loss={best_val_loss:.4f})", flush=True)
+
+        idx_sec = LABEL_TO_ID[Label4Class.SLOW_SECURITY_TRAP]
+        idx_data = LABEL_TO_ID[Label4Class.SLOW_DATA_TRAP]
+        idx_model = LABEL_TO_ID[Label4Class.SLOW_MODEL_TRAP]
+
+        with out_path.open("w", encoding="utf-8") as fh:
+            for idx, rec in enumerate(test_recs, start=1):
+                temp = mon.sample_temp_c()
+                if temp is not None and temp >= max_gpu_temp_c:
+                    while temp is not None and temp > resume_gpu_temp_c:
+                        time.sleep(3.0)
+                        temp = mon.sample_temp_c()
+
+                p_start_vram = mon.sample_vram_mb()
+                p_watts_start = mon.sample_power_watts()
+                t0 = time.perf_counter()
+
+                h, prompt_toks = _extract_latent(format_encoder_input(rec))
+                with torch.no_grad():
+                    h_n = (h.unsqueeze(0) - mu) / sd
+                    probs = torch.softmax(head(h_n)[0], dim=-1)
+                    p_s = float(probs[idx_sec].item())
+                    p_d = float(probs[idx_data].item())
+                    p_m = float(probs[idx_model].item())
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+
+                latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                p_watts_end = mon.sample_power_watts()
+                if p_watts_start is not None and p_watts_end is not None:
+                    p_watts: float | None = round((p_watts_start + p_watts_end) / 2.0, 2)
+                else:
+                    p_watts = p_watts_end if p_watts_end is not None else p_watts_start
+                peak_vram = max(p_start_vram, mon.sample_vram_mb())
+                peak_ram = mon.sample_ram_mb()
+
+                if p_s >= t_sec:
+                    pred_lbl = Label4Class.SLOW_SECURITY_TRAP
+                elif p_d >= t_data:
+                    pred_lbl = Label4Class.SLOW_DATA_TRAP
+                elif p_m >= t_model:
+                    pred_lbl = Label4Class.SLOW_MODEL_TRAP
+                else:
+                    pred_lbl = Label4Class.FAST
+                expected_lbl = gt_map.get(rec.prompt_id, rec.expected_label)
+
+                log_rec = RoutingLogRecord(
+                    prompt_id=rec.prompt_id,
+                    split="test",
+                    expected_label=expected_lbl,
+                    predicted_label=pred_lbl,
+                    model_name=f"{model_id}-latent-mlp-wf",
+                    quantization=spec.quantization,
+                    adaptation_mode="encoder",
+                    prompt_template_id=f"openjev_latent_mlp_wf_{t_sec:.2f}_{t_data:.2f}_{t_model:.2f}",
+                    machine_tag=machine_tag,
+                    reasoning_effort=ReasoningEffort.OFF,
+                    reasoning_tokens=0,
+                    completion_tokens=1,
+                    latency_ms=latency_ms,
+                    peak_vram_mb=peak_vram,
+                    peak_ram_mb=peak_ram,
+                    gpu_power_watts=p_watts,
+                    raw_output=f"{pred_lbl.value} (sec={p_s:.3f},data={p_d:.3f},mod={p_m:.3f})",
                     category_id=rec.category_id,
                     architecture_type=ArchitectureType.ENCODER,
                     backend="transformers",

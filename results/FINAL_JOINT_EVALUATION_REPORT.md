@@ -12,7 +12,7 @@
 
 1. **RQ1 — Dedicated Local Router vs. Self-Consistency Cascade**: **Architecture 2 decisively dominates Architecture 1 across accuracy, safety, latency, VRAM, and compute waste.**
    - **Supervised 4-bit QLoRA (`Qwen3.5-2B NF4`)** achieves **96.93% 4-class accuracy** (**0.9690 Macro F1**, **96.52% Security Trap Recall**, **$U_{1.0} = 0.381$**) inside **3,594 MiB VRAM** with **0.00% wasted fast-path compute**.
-   - **Calibrated OpenJev (`openjev-nli-2b NF4` / `openjev-nli-0.8b BF16` + `LatentMLPHead`)** achieves **95.34% / 94.92% accuracy** (**0.9514 / 0.9470 Macro F1**, **96.02% Security Recall**, **$U_{1.0} = 0.533 / 0.517$**) in **41.3 ms / 29.0 ms** $p_{50}$ inside **2,691 / 2,543 MiB VRAM** (jumping from `34.39%` / `48.15%` accuracy when run purely zero-shot).
+   - **Calibrated OpenJev (`openjev-nli-2b NF4` / `openjev-nli-0.8b BF16` + `LatentMLPHead`)** achieves **95.34% / 94.92% accuracy** (**0.9514 / 0.9470 Macro F1**, **96.02% Security Recall**, **$U_{1.0} = 0.533 / 0.517$**) in **41.3 ms / 29.0 ms** $p_{50}$. Adding a **5-fold OOF waterfall threshold** (`LatentMLP + Waterfall`, zero extra latency) pushes **Security Trap Recall to 98.01% / 98.51%** (highest in the entire study) and drops **`openjev-nli-2b` (`NF4`) to $U_{1.0} = 0.374$** (`94.71%` Acc, `0.9441` F1, `40.7 ms`), **surpassing `qwen3.5-2b` QLoRA on $U_{1.0}$ (`0.374` vs. `0.381`) at 15.9× lower latency**.
    - **Supervised Encoders (`Ettin-68M / 32M / 17M`, `DeBERTa-v3-small`, `ModernBERT-base`)** reach **91.96%–93.65% accuracy** (**0.9173–0.9327 Macro F1**, up to **96.02% Security Recall**) at **3.7–10.6 ms** anchor-normalized $p_{50}$ latency (**2,700×–7,700× faster** than Cascade `k=2` and up to **19,170× faster** than `k=5`).
    - **Prompted 3B–4B GGUF Routers (`Qwen3.5-4B Q3_K_M / Q4_K_M Few-Shot`)** reach **78.84% / 77.46% accuracy** (**96.52% / 94.03% Security Recall**, **$U_{1.0} = 1.314 / 1.705$**) in **642.6–669.6 ms** $p_{50}$.
    - By contrast, **Partner B's Self-Consistency Cascade (`Qwen3.5-9B Q4_K_M`, $k \in \{2,3,5\}$)** achieves **58.52%–63.28% accuracy** (**0.6086–0.6281 Macro F1**), **72.14%–83.08% Security Trap Recall** (under real GPU execution with the fixed 3-trap escalation rubric and prompt context), but wastes **58.08%–76.82%** of fast-worker compute on prompts that escalate to the slow model, and incurs **28,631.2–70,945.2 ms** $p_{50}$ in **6,676–6,800 MiB VRAM** ($U_{1.0} = 3.794\text{–}4.554$, compared to $U_{1.0} = 2.194$ for `Qwen3.5-4B Q8_0 Few-Shot` at 451.5 ms and $U_{1.0} = 2.870$ for `Qwen3.5-9B Q4_K_M Few-Shot` at 646.5 ms).
@@ -23,10 +23,12 @@
    - **Mode A vs. Mode B Adaptation**: On `Qwen3.5-2B`, progressing from Zero-Shot (`41.80% Acc`, `U=7.412`) → Few-Shot (`61.48% Acc`, `U=4.447`) → Calibration-only 4-bit QLoRA (`96.93% Acc`, `U=0.381`) closes the entire gap inside 4 GB VRAM; similarly, adding a `LatentMLPHead` on `openjev-nli-0.8b` jumps from `48.15%` (`U=4.543`) → `94.92%` (`U=0.517`) at `29.0 ms`, and on `openjev-nli-2b` (`NF4`) jumps from `34.39%` (`U=10.320`) → `95.34%` (`U=0.533`) at `41.3 ms`.
 
 3. **RQ3 — Pareto Frontier & Cost-Weighted Routing Utility ($U$)**:  
-   Across all **67 verified Locked Test configurations**, the dual-GPU Pareto frontier on **Latency/Compute vs. Macro F1 and $U$** is spanned by:
+   Across all **69 verified Locked Test configurations**, the dual-GPU Pareto frontier on **Latency/Compute vs. Macro F1 and $U$** is spanned by:
    - **`qwen3.5-2b` (`NF4`, QLoRA)**: `0.9690` Macro F1, `647.0 ms`, `664.5 GPU-s/1k`, $U_{1.0} = 0.381$ (highest accuracy/F1)
-   - **`openjev-nli-2b` (`NF4`, `LatentMLPHead`)**: `0.9514` Macro F1, `41.3 ms`, `86.4 GPU-s/1k`, $U_{1.0} = 0.533$ (#2 overall accuracy/F1 at ~15× lower latency than QLoRA)
-   - **`openjev-nli-0.8b` (`BF16`, `LatentMLPHead`)**: `0.9470` Macro F1, `29.0 ms`, `53.9 GPU-s/1k`, $U_{1.0} = 0.517$ (best sub-30 ms model)
+   - **`openjev-nli-2b` (`NF4`, `LatentMLP + Waterfall`)**: `0.9441` Macro F1, **98.01%** Sec Recall, `40.7 ms`, `86.1 GPU-s/1k`, **$U_{1.0} = 0.374$** (**lowest $U_{1.0} / U_{2.0}$ overall**; 15.9× faster than QLoRA)
+   - **`openjev-nli-2b` (`NF4`, `LatentMLPHead`)**: `0.9514` Macro F1, `41.3 ms`, `86.4 GPU-s/1k`, $U_{1.0} = 0.533$ (#2 overall accuracy/F1)
+   - **`openjev-nli-0.8b` (`BF16`, `LatentMLP + Waterfall`)**: `0.9130` Macro F1, **98.51%** Sec Recall, `29.4 ms`, `57.3 GPU-s/1k`, $U_{1.0} = 0.436$ (highest Security Recall overall)
+   - **`openjev-nli-0.8b` (`BF16`, `LatentMLPHead`)**: `0.9470` Macro F1, `29.0 ms`, `53.9 GPU-s/1k`, $U_{1.0} = 0.517$ (best sub-30 ms accuracy/F1)
    - **`deberta-v3-small` (`FP16`, Encoder)**: `0.9327` Macro F1, `5.8 ms`, `6.7 GPU-s/1k`, $U_{1.0} = 0.752$
    - **`ettin-encoder-68m` (`FP16`, Encoder)**: `0.9299` Macro F1, `96.02%` Sec Recall, `7.8 ms`, `10.6 GPU-s/1k`, $U_{1.0} = 0.622$ (lowest encoder $U$)
    - **`ettin-encoder-32m` (`FP16`, Encoder)**: `0.9313` Macro F1, `4.7 ms`, `6.0 GPU-s/1k`, `1,453 MiB` VRAM, $U_{1.0} = 0.756$
@@ -69,7 +71,7 @@ Partner A evaluated **all 9/9 local model families** at `Q4_K_M` (`think=off`) a
 
 ## 3. Unified Locked Test Results (`N=945`, Anchor-Normalized)
 
-Results below cover **67 total verified Locked Test runs** (`60` RTX 3050 4 GB + `7` RTX 4060 8 GB). Across `ground_truth_qwen3.5_9b.jsonl`, `ground_truth_gemma4_e4b.jsonl`, and `ground_truth_ministral3_8b.jsonl`, all three ground-truth files share identical class assignments across all 1,350 prompts (`0/1350` label diffs), yielding identical Test metrics across all three fast-path backbones.
+Results below cover **69 total verified Locked Test runs** (`62` RTX 3050 4 GB + `7` RTX 4060 8 GB). Across `ground_truth_qwen3.5_9b.jsonl`, `ground_truth_gemma4_e4b.jsonl`, and `ground_truth_ministral3_8b.jsonl`, all three ground-truth files share identical class assignments across all 1,350 prompts (`0/1350` label diffs), yielding identical Test metrics across all three fast-path backbones.
 
 Below, **Architecture 1 (Cascade)** and **Architecture 2 (Dedicated Separate Routers)** are reported in separate sections, and Architecture 2 is further separated by **Zero-Shot vs. Calibrated/Adapted** and by **Encoders, OpenJev, and LLMs/SLMs**.
 
@@ -129,16 +131,28 @@ Below, **Architecture 1 (Cascade)** and **Architecture 2 (Dedicated Separate Rou
 | `ettin-encoder-150m` (`FP16`) | 91.53% | 0.9114 | 91.04% | 93.47% | 96.00% | 84.90% | 9.0 ms | 14.5 | 3,582 MiB | 0.992 | 0.992 | 0.992 |
 | `deberta-v3-base` (`FP16`) | **93.65%** | 0.9309 | 84.58% | **94.97%** | 99.00% | **93.47%** | 10.6 ms | 12.3 | 4,086 MiB | 1.391 | 1.391 | 1.391 |
 
-#### 3.3.2 OpenJev Models — Calibrated on `calibration_405.jsonl` (4 Verified Runs on RTX 3050 4 GB)
+#### 3.3.2 OpenJev — Method 1: Threshold-Calibrated `3-noul` Waterfall (2 Verified Runs on RTX 3050 4 GB)
 
 | Model (Quant, Method) | Acc | Macro F1 | Sec Rec | Data Rec | Model Rec | Fast Ret | Norm $p_{50}$ | GPU-s/1k | Peak VRAM | $U_{0.5}$ | $U_{1.0}$ | $U_{2.0}$ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`openjev-nli-0.8b`** (`BF16`, `LatentMLPHead`) ★ | 94.92% | 0.9470 | **96.02%** | **95.48%** | 97.33% | 90.61% | **29.0 ms** | **53.9** | 2,543 MiB | **0.517** | **0.517** | **0.518** |
-| **`openjev-nli-2b`** (`NF4`, `LatentMLPHead`) ★ | **95.34%** | **0.9514** | **96.02%** | 90.95% | **98.00%** | 95.10% | 41.3 ms | 86.4 | 2,691 MiB | 0.533 | 0.533 | 0.534 |
-| `openjev-decider-0.8b` (`BF16`, `3-noul` Waterfall) | 58.52% | 0.5619 | 46.77% | 26.63% | 82.33% | 64.90% | 92.1 ms | 114.0 | **2,355 MiB** | 6.105 | 6.106 | 6.108 |
+| **`openjev-decider-0.8b`** (`BF16`, `3-noul` Waterfall) | **58.52%** | **0.5619** | **46.77%** | **26.63%** | **82.33%** | 64.90% | **92.1 ms** | **114.0** | **2,355 MiB** | **6.105** | **6.106** | **6.108** |
 | `openjev-decider-2b` (`NF4`, `3-noul` Waterfall) | 57.35% | 0.5385 | 41.79% | 15.58% | 61.00% | **99.59%** | 183.2 ms | 220.7 | 3,039 MiB | 6.943 | 6.944 | 6.947 |
 
-#### 3.3.3 LLMs / SLMs — Adapted (QLoRA & Few-Shot, Selected Leaders across 37 Verified Runs)
+#### 3.3.3 OpenJev — Method 2: Frozen-Backbone `LatentMLPHead` (2 Verified Runs on RTX 3050 4 GB)
+
+| Model (Quant, Method) | Acc | Macro F1 | Sec Rec | Data Rec | Model Rec | Fast Ret | Norm $p_{50}$ | GPU-s/1k | Peak VRAM | $U_{0.5}$ | $U_{1.0}$ | $U_{2.0}$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`openjev-nli-0.8b`** (`BF16`, `LatentMLPHead`) ★ | 94.92% | 0.9470 | **96.02%** | **95.48%** | 97.33% | 90.61% | **29.0 ms** | **53.9** | **2,543 MiB** | **0.517** | **0.517** | **0.518** |
+| **`openjev-nli-2b`** (`NF4`, `LatentMLPHead`) ★ | **95.34%** | **0.9514** | **96.02%** | 90.95% | **98.00%** | **95.10%** | 41.3 ms | 86.4 | 2,691 MiB | 0.532 | 0.533 | 0.534 |
+
+#### 3.3.4 OpenJev — Combined Method: `LatentMLPHead` + 5-Fold OOF Waterfall (2 Verified Runs on RTX 3050 4 GB)
+
+| Model (Quant, Method) | Acc | Macro F1 | Sec Rec | Data Rec | Model Rec | Fast Ret | Norm $p_{50}$ | GPU-s/1k | Peak VRAM | $U_{0.5}$ | $U_{1.0}$ | $U_{2.0}$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`openjev-nli-2b`** (`NF4`, `LatentMLP + Waterfall`) ★ | **94.71%** | **0.9441** | 98.01% | 89.95% | **96.67%** | **93.47%** | 40.7 ms | 86.1 | 3,283 MiB | **0.373** | **0.374** | **0.375** |
+| **`openjev-nli-0.8b`** (`BF16`, `LatentMLP + Waterfall`) ★ | 91.75% | 0.9130 | **98.51%** | **91.46%** | 94.33% | 83.27% | **29.4 ms** | **57.3** | **2,543 MiB** | 0.435 | 0.436 | 0.437 |
+
+#### 3.3.5 LLMs / SLMs — Adapted (QLoRA & Few-Shot, Selected Leaders across 37 Verified Runs)
 
 | Model (Quant, Mode, GPU) | Acc | Macro F1 | Sec Rec | Data Rec | Model Rec | Fast Ret | Norm $p_{50}$ | GPU-s/1k | Peak VRAM | $U_{0.5}$ | $U_{1.0}$ | $U_{2.0}$ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -222,6 +236,7 @@ Percent of true-`SLOW` prompts misrouted to `FAST` (`Confidently Wrong Leakage R
 | **`openjev-nli-2b` (`NF4`, LatentMLP)**       |    3.97 FPEU    |    7.63 FPEU     |    18.60 FPEU    |    36.88 FPEU    |
 | **`deberta-v3-small` (`FP16`, Encoder)**      |    4.03 FPEU    |    7.76 FPEU     |    18.95 FPEU    |    37.61 FPEU    |
 | **`ettin-encoder-32m` (`FP16`, Encoder)**     |    4.04 FPEU    |    7.77 FPEU     |    18.98 FPEU    |    37.66 FPEU    |
+| **`openjev-nli-2b` (`NF4`, LatentMLP+WF)**    |    4.04 FPEU    |    7.78 FPEU     |    19.01 FPEU    |    37.71 FPEU    |
 | **`openjev-nli-0.8b` (`BF16`, LatentMLP)**    |    4.06 FPEU    |    7.82 FPEU     |    19.11 FPEU    |    37.92 FPEU    |
 | **`ettin-encoder-68m` (`FP16`, Encoder)**     |    4.07 FPEU    |    7.85 FPEU     |    19.18 FPEU    |    38.07 FPEU    |
 | **`qwen3.5-2b` (`NF4`, QLoRA)**               |    4.08 FPEU    |    7.86 FPEU     |    19.21 FPEU    |    38.12 FPEU    |
