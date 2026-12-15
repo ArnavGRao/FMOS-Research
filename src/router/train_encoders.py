@@ -51,6 +51,7 @@ class EncoderSpec:
     grad_accum: int
     learning_rate: float
     epochs: int
+    trust_remote_code: bool = False
 
 
 ENCODER_SPECS: dict[str, EncoderSpec] = {
@@ -71,6 +72,71 @@ ENCODER_SPECS: dict[str, EncoderSpec] = {
         grad_accum=16,
         learning_rate=2e-5,
         epochs=6,
+    ),
+    "ettin-encoder-17m": EncoderSpec(
+        model_id="ettin-encoder-17m",
+        hf_repo="jhu-clsp/ettin-encoder-17m",
+        max_seq_len=8192,
+        batch_size=2,
+        grad_accum=8,
+        learning_rate=5e-5,
+        epochs=6,
+    ),
+    "ettin-encoder-32m": EncoderSpec(
+        model_id="ettin-encoder-32m",
+        hf_repo="jhu-clsp/ettin-encoder-32m",
+        max_seq_len=8192,
+        batch_size=2,
+        grad_accum=8,
+        learning_rate=4e-5,
+        epochs=6,
+    ),
+    "ettin-encoder-68m": EncoderSpec(
+        model_id="ettin-encoder-68m",
+        hf_repo="jhu-clsp/ettin-encoder-68m",
+        max_seq_len=8192,
+        batch_size=2,
+        grad_accum=8,
+        learning_rate=3e-5,
+        epochs=6,
+    ),
+    "ettin-encoder-150m": EncoderSpec(
+        model_id="ettin-encoder-150m",
+        hf_repo="jhu-clsp/ettin-encoder-150m",
+        max_seq_len=8192,
+        batch_size=1,
+        grad_accum=16,
+        learning_rate=2e-5,
+        epochs=6,
+    ),
+    "deberta-v3-base": EncoderSpec(
+        model_id="deberta-v3-base",
+        hf_repo="microsoft/deberta-v3-base",
+        max_seq_len=512,
+        batch_size=2,
+        grad_accum=8,
+        learning_rate=2e-5,
+        epochs=6,
+    ),
+    "eurobert-210m": EncoderSpec(
+        model_id="eurobert-210m",
+        hf_repo="EuroBERT/EuroBERT-210m",
+        max_seq_len=4096,
+        batch_size=1,
+        grad_accum=16,
+        learning_rate=2e-5,
+        epochs=6,
+        trust_remote_code=True,
+    ),
+    "neobert": EncoderSpec(
+        model_id="neobert",
+        hf_repo="chandar-lab/NeoBERT",
+        max_seq_len=4096,
+        batch_size=1,
+        grad_accum=16,
+        learning_rate=2e-5,
+        epochs=6,
+        trust_remote_code=True,
     ),
 }
 
@@ -133,7 +199,10 @@ def train_and_evaluate_encoder(
     splitter = StratifiedShuffleSplit(n_splits=1, test_size=0.15, random_state=seed)
     train_idx, val_idx = next(splitter.split(texts, labels))
 
-    tokenizer = AutoTokenizer.from_pretrained(spec.hf_repo)
+    tokenizer = AutoTokenizer.from_pretrained(
+        spec.hf_repo,
+        trust_remote_code=spec.trust_remote_code,
+    )
 
     class _PromptDataset(Dataset[dict[str, Any]]):
         def __init__(self, indices: list[int]) -> None:
@@ -159,6 +228,7 @@ def train_and_evaluate_encoder(
         id2label={i: lbl.value for i, lbl in ID_TO_LABEL.items()},
         label2id={lbl.value: i for lbl, i in LABEL_TO_ID.items()},
         dtype=torch.float32,
+        trust_remote_code=spec.trust_remote_code,
     )
     if hasattr(model, "gradient_checkpointing_enable"):
         model.gradient_checkpointing_enable()
@@ -234,7 +304,10 @@ def train_and_evaluate_encoder(
     model.to(device)
     model.eval()
     if use_cuda:
-        model.half()
+        if spec.trust_remote_code and use_bf16:
+            model.to(torch.bfloat16)
+        else:
+            model.half()
 
     out_path = output_jsonl or (
         settings.machine_results_dir / f"{encoder_id}_FP16_encoder_test.jsonl"
