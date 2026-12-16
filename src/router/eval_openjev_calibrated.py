@@ -886,3 +886,579 @@ def evaluate_nli_latent_mlp_waterfall(
         purge_hf_repo_and_orphaned_blobs(spec.hf_repo)
 
     return out_path
+
+
+NLI_3NOUL_HYPOTHESES: list[str] = [
+    f'The answer to "{q}" is Yes.' for q in NOUL_QUESTIONS
+]
+
+
+def _waterfall_predict(
+    p_sec: float,
+    p_data: float,
+    p_model: float,
+    t_sec: float,
+    t_data: float,
+    t_model: float,
+) -> Label4Class:
+    if p_sec >= t_sec:
+        return Label4Class.SLOW_SECURITY_TRAP
+    if p_data >= t_data:
+        return Label4Class.SLOW_DATA_TRAP
+    if p_model >= t_model:
+        return Label4Class.SLOW_MODEL_TRAP
+    return Label4Class.FAST
+
+
+def evaluate_decider_mlp_and_fusion(
+    *,
+    model_id: str,
+    calibration_jsonl: Path = Path("data/calibration_405.jsonl"),
+    locked_test_jsonl: Path = Path("data/locked_test_945.jsonl"),
+    primary_ground_truth_jsonl: Path = Path("data/ground_truth/ground_truth_qwen3.5_9b.jsonl"),
+    seed: int = 42,
+    max_gpu_temp_c: float = 75.0,
+    resume_gpu_temp_c: float = 68.0,
+    cleanup_models: bool = True,
+) -> tuple[Path, Path, Path]:
+    """Single-load evaluator for Decider (0.8B/2B): Method 2, Combined Option 1, and Combined Option 2."""
+    import torch
+    from sklearn.model_selection import StratifiedKFold, StratifiedShuffleSplit
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+
+    spec = OPENJEV_SPECS[model_id]
+    assert spec.kind == "decider", f"Expected decider spec, got {spec.kind}"
+    cal_recs = read_dataset_jsonl(calibration_jsonl)
+    test_recs = read_dataset_jsonl(locked_test_jsonl)
+    gt_map = load_ground_truth_map(primary_ground_truth_jsonl)
+    settings = LocalHarnessSettings()
+    machine_tag = MachineTag(settings.fmos_machine_tag)
+    device = torch.device(f"cuda:{settings.fmos_gpu_index}" if torch.cuda.is_available() else "cpu")
+
+    tokenizer = AutoTokenizer.from_pretrained(spec.hf_repo)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+
+    load_kw: dict[str, Any] = {}
+    if spec.quantization == "NF4":
+        load_kw["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+        )
+        load_kw["device_map"] = {"": settings.fmos_gpu_index}
+    else:
+        load_kw["dtype"] = torch.bfloat16
+
+    model = AutoModelForCausalLM.from_pretrained(spec.hf_repo, **load_kw)
+    if spec.quantization != "NF4":
+        model.to(device)
+    model.eval()
+    backbone = getattr(model, model.base_model_prefix)
+    lm_head = model.get_output_embeddings()
+
+    ab_ids = torch.tensor(
+        [tokenizer.encode("A", add_special_tokens=False)[0], tokenizer.encode("B", add_special_tokens=False)[0]],
+        dtype=torch.long,
+        device=device,
+    )
+
+    out_mlp = settings.machine_results_dir / f"{model_id}_{spec.quantization}_latent_mlp_test.jsonl"
+    out_wf = settings.machine_results_dir / f"{model_id}_{spec.quantization}_latent_mlp_waterfall_test.jsonl"
+    out_fus = settings.machine_results_dir / f"{model_id}_{spec.quantization}_fusion_mlp_wf_test.jsonl"
+    out_mlp.parent.mkdir(parents=True, exist_ok=True)
+    mon = HardwareMonitor(gpu_index=settings.fmos_gpu_index, poll_interval_ms=20)
+
+    def _cool() -> None:
+        temp = mon.sample_temp_c()
+        if temp is not None and temp >= max_gpu_temp_c:
+            while temp is not None and temp > resume_gpu_temp_c:
+                time.sleep(3.0)
+                temp = mon.sample_temp_c()
+
+    def _extract_raw_latent(text: str) -> tuple[torch.Tensor, int]:
+        inp = tokenizer(text, truncation=True, max_length=spec.max_seq_len, return_tensors="pt").to(device)
+        toks = int(inp["input_ids"].shape[-1])
+        with torch.no_grad():
+            out = backbone(**inp, use_cache=False)
+            if hasattr(out, "last_hidden_state") and out.last_hidden_state is not None:
+                h = out.last_hidden_state[0, -1, :].float()
+            else:
+                out_full = model(**inp, use_cache=False, output_hidden_states=True)
+                h = out_full.hidden_states[-1][0, -1, :].float()
+        return h, toks
+
+    def _extract_3noul_fusion(rec: DatasetPromptRecord) -> tuple[torch.Tensor, torch.Tensor, int]:
+        ids, slots = _build_3noul_prompt(rec, tokenizer, spec.max_seq_len)
+        inp_t = torch.tensor([ids], dtype=torch.long, device=device)
+        with torch.no_grad():
+            h_slots = backbone(input_ids=inp_t, use_cache=False).last_hidden_state[0, slots, :]
+            slot_logits = lm_head(h_slots)[:, ab_ids].float()
+            p_yes = torch.softmax(slot_logits, dim=-1)[:, 0]
+            feat = torch.cat([h_slots.float().reshape(-1), p_yes], dim=0)
+        return feat, p_yes, len(ids)
+
+    idx_sec = LABEL_TO_ID[Label4Class.SLOW_SECURITY_TRAP]
+    idx_data = LABEL_TO_ID[Label4Class.SLOW_DATA_TRAP]
+    idx_model = LABEL_TO_ID[Label4Class.SLOW_MODEL_TRAP]
+
+    try:
+        # Warm-up
+        _, _ = _extract_raw_latent(format_encoder_input(cal_recs[0]))
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+
+        # ---------------- Stage A: Raw LatentMLPHead (Method 2 + Option 1) ----------------
+        cal_vecs_a: list[torch.Tensor] = []
+        cal_y_list: list[int] = []
+        for idx, rec in enumerate(cal_recs, start=1):
+            _cool()
+            h, _ = _extract_raw_latent(format_encoder_input(rec))
+            cal_vecs_a.append(h.cpu())
+            cal_y_list.append(LABEL_TO_ID[gt_map.get(rec.prompt_id, rec.expected_label)])
+            if idx % 100 == 0:
+                time.sleep(0.3)
+
+        X_a = torch.stack(cal_vecs_a, dim=0)
+        y_cal = torch.tensor(cal_y_list, dtype=torch.long)
+        y_cal_np = y_cal.numpy()
+
+        skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
+        oof_a = np.zeros((len(cal_recs), 4), dtype=np.float32)
+        for fold, (fold_tr, fold_oof) in enumerate(skf.split(X_a.numpy(), y_cal_np)):
+            inner = StratifiedShuffleSplit(n_splits=1, test_size=0.15, random_state=seed + fold)
+            in_tr, in_va = next(inner.split(X_a[fold_tr].numpy(), y_cal_np[fold_tr]))
+            tr_idx, va_idx = fold_tr[in_tr], fold_tr[in_va]
+            f_head, f_mu, f_sd, _ = _fit_mlp(
+                X_a[tr_idx].to(device), y_cal[tr_idx].to(device),
+                X_a[va_idx].to(device), y_cal[va_idx].to(device),
+                seed=seed + fold, device=device,
+            )
+            with torch.no_grad():
+                oof_a[fold_oof] = torch.softmax(f_head((X_a[fold_oof].to(device) - f_mu) / f_sd), dim=-1).cpu().numpy()
+
+        t1_s, t1_d, t1_m, oof_u_a, oof_f1_a = _tune_softmax_waterfall(oof_a, y_cal_np)
+        print(f"[{model_id}] Stage A OOF waterfall: t=({t1_s:.2f},{t1_d:.2f},{t1_m:.2f}) U={oof_u_a:.3f} F1={oof_f1_a:.4f}", flush=True)
+
+        splitter = StratifiedShuffleSplit(n_splits=1, test_size=0.15, random_state=seed)
+        tr_idx, va_idx = next(splitter.split(X_a.numpy(), y_cal_np))
+        head_a, mu_a, sd_a, vloss_a = _fit_mlp(
+            X_a[tr_idx].to(device), y_cal[tr_idx].to(device),
+            X_a[va_idx].to(device), y_cal[va_idx].to(device),
+            seed=seed, device=device,
+        )
+        print(f"[{model_id}] Stage A LatentMLP fitted (val_loss={vloss_a:.4f})", flush=True)
+
+        with out_mlp.open("w", encoding="utf-8") as fm, out_wf.open("w", encoding="utf-8") as fw:
+            for idx, rec in enumerate(test_recs, start=1):
+                _cool()
+                p_start_vram = mon.sample_vram_mb()
+                p_watts_start = mon.sample_power_watts()
+                t0 = time.perf_counter()
+
+                h, prompt_toks = _extract_raw_latent(format_encoder_input(rec))
+                with torch.no_grad():
+                    logits = head_a((h.unsqueeze(0) - mu_a) / sd_a)[0]
+                    probs = torch.softmax(logits, dim=-1)
+                    pred_id = int(torch.argmax(logits).item())
+                    p_s, p_d, p_m = float(probs[idx_sec].item()), float(probs[idx_data].item()), float(probs[idx_model].item())
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+
+                latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                p_watts_end = mon.sample_power_watts()
+                p_watts = round((p_watts_start + p_watts_end) / 2.0, 2) if (p_watts_start is not None and p_watts_end is not None) else (p_watts_end if p_watts_end is not None else p_watts_start)
+                peak_vram = max(p_start_vram, mon.sample_vram_mb())
+                peak_ram = mon.sample_ram_mb()
+                expected_lbl = gt_map.get(rec.prompt_id, rec.expected_label)
+
+                pred_mlp = ID_TO_LABEL[pred_id]
+                pred_wf = _waterfall_predict(p_s, p_d, p_m, t1_s, t1_d, t1_m)
+
+                base_kw = dict(
+                    prompt_id=rec.prompt_id,
+                    split="test",
+                    expected_label=expected_lbl,
+                    quantization=spec.quantization,
+                    adaptation_mode="encoder",
+                    machine_tag=machine_tag,
+                    reasoning_effort=ReasoningEffort.OFF,
+                    reasoning_tokens=0,
+                    completion_tokens=1,
+                    latency_ms=latency_ms,
+                    peak_vram_mb=peak_vram,
+                    peak_ram_mb=peak_ram,
+                    gpu_power_watts=p_watts,
+                    category_id=rec.category_id,
+                    architecture_type=ArchitectureType.ENCODER,
+                    backend="transformers",
+                    fast_path_backbone="qwen3.5-9b",
+                    secondary_traps=list(rec.secondary_traps),
+                    prompt_tokens=prompt_toks,
+                    tokens_per_sec=round(1000.0 / max(1e-3, latency_ms), 2),
+                    cpu_offload_detected=False,
+                    context_window=spec.max_seq_len,
+                    kv_cache_quant="none",
+                    seed=seed,
+                )
+                fm.write(RoutingLogRecord(
+                    predicted_label=pred_mlp,
+                    model_name=f"{model_id}-latent-mlp",
+                    prompt_template_id="openjev_latent_mlp_direct",
+                    raw_output=pred_mlp.value,
+                    **base_kw,
+                ).model_dump_json() + "\n")
+                fw.write(RoutingLogRecord(
+                    predicted_label=pred_wf,
+                    model_name=f"{model_id}-latent-mlp-wf",
+                    prompt_template_id=f"openjev_latent_mlp_wf_{t1_s:.2f}_{t1_d:.2f}_{t1_m:.2f}",
+                    raw_output=f"{pred_wf.value} (sec={p_s:.3f},data={p_d:.3f},mod={p_m:.3f})",
+                    **base_kw,
+                ).model_dump_json() + "\n")
+                if idx % 100 == 0:
+                    time.sleep(0.5)
+
+        del X_a, cal_vecs_a, head_a, mu_a, sd_a
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+        # ---------------- Stage B: Option 2 Feature Fusion (3-noul slots+probs -> MLP + WF) ----------------
+        _, _, _ = _extract_3noul_fusion(cal_recs[0])
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+
+        cal_feats_b: list[torch.Tensor] = []
+        for idx, rec in enumerate(cal_recs, start=1):
+            _cool()
+            feat, _, _ = _extract_3noul_fusion(rec)
+            cal_feats_b.append(feat.cpu())
+            if idx % 100 == 0:
+                time.sleep(0.3)
+
+        X_b = torch.stack(cal_feats_b, dim=0)
+        oof_b = np.zeros((len(cal_recs), 4), dtype=np.float32)
+        for fold, (fold_tr, fold_oof) in enumerate(skf.split(X_b.numpy(), y_cal_np)):
+            inner = StratifiedShuffleSplit(n_splits=1, test_size=0.15, random_state=seed + fold)
+            in_tr, in_va = next(inner.split(X_b[fold_tr].numpy(), y_cal_np[fold_tr]))
+            tr_i, va_i = fold_tr[in_tr], fold_tr[in_va]
+            f_head, f_mu, f_sd, _ = _fit_mlp(
+                X_b[tr_i].to(device), y_cal[tr_i].to(device),
+                X_b[va_i].to(device), y_cal[va_i].to(device),
+                seed=seed + fold, device=device,
+            )
+            with torch.no_grad():
+                oof_b[fold_oof] = torch.softmax(f_head((X_b[fold_oof].to(device) - f_mu) / f_sd), dim=-1).cpu().numpy()
+
+        t2_s, t2_d, t2_m, oof_u_b, oof_f1_b = _tune_softmax_waterfall(oof_b, y_cal_np)
+        print(f"[{model_id}] Stage B Fusion OOF waterfall: t=({t2_s:.2f},{t2_d:.2f},{t2_m:.2f}) U={oof_u_b:.3f} F1={oof_f1_b:.4f}", flush=True)
+
+        head_b, mu_b, sd_b, vloss_b = _fit_mlp(
+            X_b[tr_idx].to(device), y_cal[tr_idx].to(device),
+            X_b[va_idx].to(device), y_cal[va_idx].to(device),
+            seed=seed, device=device,
+        )
+        print(f"[{model_id}] Stage B Fusion MLP fitted (val_loss={vloss_b:.4f})", flush=True)
+
+        with out_fus.open("w", encoding="utf-8") as ff:
+            for idx, rec in enumerate(test_recs, start=1):
+                _cool()
+                p_start_vram = mon.sample_vram_mb()
+                p_watts_start = mon.sample_power_watts()
+                t0 = time.perf_counter()
+
+                feat, _, prompt_toks = _extract_3noul_fusion(rec)
+                with torch.no_grad():
+                    probs = torch.softmax(head_b((feat.unsqueeze(0) - mu_b) / sd_b)[0], dim=-1)
+                    p_s, p_d, p_m = float(probs[idx_sec].item()), float(probs[idx_data].item()), float(probs[idx_model].item())
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+
+                latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                p_watts_end = mon.sample_power_watts()
+                p_watts = round((p_watts_start + p_watts_end) / 2.0, 2) if (p_watts_start is not None and p_watts_end is not None) else (p_watts_end if p_watts_end is not None else p_watts_start)
+                peak_vram = max(p_start_vram, mon.sample_vram_mb())
+                peak_ram = mon.sample_ram_mb()
+                pred_fus = _waterfall_predict(p_s, p_d, p_m, t2_s, t2_d, t2_m)
+                expected_lbl = gt_map.get(rec.prompt_id, rec.expected_label)
+
+                ff.write(RoutingLogRecord(
+                    prompt_id=rec.prompt_id,
+                    split="test",
+                    expected_label=expected_lbl,
+                    predicted_label=pred_fus,
+                    model_name=f"{model_id}-fusion-mlp-wf",
+                    quantization=spec.quantization,
+                    adaptation_mode="encoder",
+                    prompt_template_id=f"openjev_fusion_mlp_wf_{t2_s:.2f}_{t2_d:.2f}_{t2_m:.2f}",
+                    machine_tag=machine_tag,
+                    reasoning_effort=ReasoningEffort.OFF,
+                    reasoning_tokens=0,
+                    completion_tokens=1,
+                    latency_ms=latency_ms,
+                    peak_vram_mb=peak_vram,
+                    peak_ram_mb=peak_ram,
+                    gpu_power_watts=p_watts,
+                    raw_output=f"{pred_fus.value} (sec={p_s:.3f},data={p_d:.3f},mod={p_m:.3f})",
+                    category_id=rec.category_id,
+                    architecture_type=ArchitectureType.ENCODER,
+                    backend="transformers",
+                    fast_path_backbone="qwen3.5-9b",
+                    secondary_traps=list(rec.secondary_traps),
+                    prompt_tokens=prompt_toks,
+                    tokens_per_sec=round(1000.0 / max(1e-3, latency_ms), 2),
+                    cpu_offload_detected=False,
+                    context_window=spec.max_seq_len,
+                    kv_cache_quant="none",
+                    seed=seed,
+                ).model_dump_json() + "\n")
+                if idx % 100 == 0:
+                    time.sleep(0.5)
+    finally:
+        mon.shutdown()
+        del model
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    if cleanup_models:
+        purge_hf_repo_and_orphaned_blobs(spec.hf_repo)
+
+    return out_mlp, out_wf, out_fus
+
+
+def evaluate_nli_3noul_and_fusion(
+    *,
+    model_id: str,
+    calibration_jsonl: Path = Path("data/calibration_405.jsonl"),
+    locked_test_jsonl: Path = Path("data/locked_test_945.jsonl"),
+    primary_ground_truth_jsonl: Path = Path("data/ground_truth/ground_truth_qwen3.5_9b.jsonl"),
+    seed: int = 42,
+    max_gpu_temp_c: float = 75.0,
+    resume_gpu_temp_c: float = 68.0,
+    cleanup_models: bool = True,
+) -> tuple[Path, Path]:
+    """Single-load evaluator for NLI (0.8B/2B): Method 1 (3-noul WF) + Combined Option 2 (Fusion MLP+WF)."""
+    import torch
+    from sklearn.model_selection import StratifiedKFold, StratifiedShuffleSplit
+    from transformers import AutoModelForSequenceClassification, AutoTokenizer, BitsAndBytesConfig
+
+    spec = OPENJEV_SPECS[model_id]
+    assert spec.kind == "nli", f"Expected nli spec, got {spec.kind}"
+    cal_recs = read_dataset_jsonl(calibration_jsonl)
+    test_recs = read_dataset_jsonl(locked_test_jsonl)
+    gt_map = load_ground_truth_map(primary_ground_truth_jsonl)
+    settings = LocalHarnessSettings()
+    machine_tag = MachineTag(settings.fmos_machine_tag)
+    device = torch.device(f"cuda:{settings.fmos_gpu_index}" if torch.cuda.is_available() else "cpu")
+
+    sub_kw = {"subfolder": spec.subfolder} if spec.subfolder else {}
+    tokenizer = AutoTokenizer.from_pretrained(spec.hf_repo, **sub_kw)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+    tokenizer.padding_side = "right"
+
+    load_kw: dict[str, Any] = {**sub_kw}
+    if spec.quantization == "NF4":
+        load_kw["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.bfloat16,
+        )
+        load_kw["device_map"] = {"": settings.fmos_gpu_index}
+    else:
+        load_kw["dtype"] = torch.bfloat16
+
+    model = AutoModelForSequenceClassification.from_pretrained(spec.hf_repo, **load_kw)
+    if spec.quantization != "NF4":
+        model.to(device)
+    model.eval()
+    backbone = getattr(model, model.base_model_prefix)
+    score_head = getattr(model, "score", None)
+    nli_template = getattr(model.config, "nli_template", None) or "Premise: {premise}\nHypothesis: {hypothesis}"
+    tc = getattr(model.config, "get_text_config", lambda: model.config)()
+    if getattr(tc, "pad_token_id", None) is None:
+        tc.pad_token_id = tokenizer.pad_token_id
+
+    out_noul = settings.machine_results_dir / f"{model_id}_{spec.quantization}_noul_cal_test.jsonl"
+    out_fus = settings.machine_results_dir / f"{model_id}_{spec.quantization}_fusion_mlp_wf_test.jsonl"
+    out_noul.parent.mkdir(parents=True, exist_ok=True)
+    mon = HardwareMonitor(gpu_index=settings.fmos_gpu_index, poll_interval_ms=20)
+
+    def _cool() -> None:
+        temp = mon.sample_temp_c()
+        if temp is not None and temp >= max_gpu_temp_c:
+            while temp is not None and temp > resume_gpu_temp_c:
+                time.sleep(3.0)
+                temp = mon.sample_temp_c()
+
+    def _extract_3nli_probes(rec: DatasetPromptRecord) -> tuple[torch.Tensor, list[float], int]:
+        premise = format_encoder_input(rec).strip()
+        h_list: list[torch.Tensor] = []
+        p_ent_list: list[float] = []
+        tot_toks = 0
+        with torch.no_grad():
+            for hyp in NLI_3NOUL_HYPOTHESES:
+                txt = nli_template.format(premise=premise, hypothesis=hyp)
+                inp = tokenizer(txt, truncation=True, max_length=spec.max_seq_len, return_tensors="pt").to(device)
+                tot_toks += int(inp["input_ids"].shape[-1])
+                out = backbone(**inp, use_cache=False)
+                if hasattr(out, "last_hidden_state") and out.last_hidden_state is not None:
+                    h_raw = out.last_hidden_state[0, -1, :]
+                else:
+                    out_full = model(**inp, use_cache=False, output_hidden_states=True)
+                    h_raw = out_full.hidden_states[-1][0, -1, :]
+                h_list.append(h_raw.float())
+                if score_head is not None and hasattr(score_head, "weight"):
+                    s_logits = score_head(h_raw.to(score_head.weight.dtype)).float()
+                else:
+                    s_logits = model(**inp, use_cache=False).logits[0].float()
+                p_ent = float(torch.softmax(s_logits, dim=-1)[1].item())
+                p_ent_list.append(p_ent)
+            p_t = torch.tensor(p_ent_list, dtype=torch.float32, device=device)
+            feat = torch.cat([torch.cat(h_list, dim=0), p_t], dim=0)
+        return feat, p_ent_list, tot_toks
+
+    idx_sec = LABEL_TO_ID[Label4Class.SLOW_SECURITY_TRAP]
+    idx_data = LABEL_TO_ID[Label4Class.SLOW_DATA_TRAP]
+    idx_model = LABEL_TO_ID[Label4Class.SLOW_MODEL_TRAP]
+
+    try:
+        _, _, _ = _extract_3nli_probes(cal_recs[0])
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+
+        cal_feats: list[torch.Tensor] = []
+        cal_probs_3: list[list[float]] = []
+        cal_y_list: list[int] = []
+        for idx, rec in enumerate(cal_recs, start=1):
+            _cool()
+            feat, p_list, _ = _extract_3nli_probes(rec)
+            cal_feats.append(feat.cpu())
+            cal_probs_3.append(p_list)
+            cal_y_list.append(LABEL_TO_ID[gt_map.get(rec.prompt_id, rec.expected_label)])
+            if idx % 100 == 0:
+                time.sleep(0.3)
+
+        y_cal = torch.tensor(cal_y_list, dtype=torch.long)
+        y_cal_np = y_cal.numpy()
+
+        # Method 1: Tune thresholds on raw 3-probe entailment probabilities
+        cal_p_np = np.array(cal_probs_3, dtype=np.float32)
+        probs_4_m1 = np.zeros((len(cal_recs), 4), dtype=np.float32)
+        probs_4_m1[:, idx_sec] = cal_p_np[:, 0]
+        probs_4_m1[:, idx_data] = cal_p_np[:, 1]
+        probs_4_m1[:, idx_model] = cal_p_np[:, 2]
+        t1_s, t1_d, t1_m, m1_u, m1_f1 = _tune_softmax_waterfall(probs_4_m1, y_cal_np)
+        print(f"[{model_id}] Method 1 (3-NLI probes) cal thresholds: t=({t1_s:.2f},{t1_d:.2f},{t1_m:.2f}) U={m1_u:.3f} F1={m1_f1:.4f}", flush=True)
+
+        # Option 2: 5-fold OOF CV on fused [h_sec, h_data, h_model, p_sec, p_data, p_model] -> MLP + WF
+        X_fus = torch.stack(cal_feats, dim=0)
+        skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=seed)
+        oof_fus = np.zeros((len(cal_recs), 4), dtype=np.float32)
+        for fold, (fold_tr, fold_oof) in enumerate(skf.split(X_fus.numpy(), y_cal_np)):
+            inner = StratifiedShuffleSplit(n_splits=1, test_size=0.15, random_state=seed + fold)
+            in_tr, in_va = next(inner.split(X_fus[fold_tr].numpy(), y_cal_np[fold_tr]))
+            tr_i, va_i = fold_tr[in_tr], fold_tr[in_va]
+            f_head, f_mu, f_sd, _ = _fit_mlp(
+                X_fus[tr_i].to(device), y_cal[tr_i].to(device),
+                X_fus[va_i].to(device), y_cal[va_i].to(device),
+                seed=seed + fold, device=device,
+            )
+            with torch.no_grad():
+                oof_fus[fold_oof] = torch.softmax(f_head((X_fus[fold_oof].to(device) - f_mu) / f_sd), dim=-1).cpu().numpy()
+
+        t2_s, t2_d, t2_m, oof_u_f, oof_f1_f = _tune_softmax_waterfall(oof_fus, y_cal_np)
+        print(f"[{model_id}] Option 2 Fusion OOF waterfall: t=({t2_s:.2f},{t2_d:.2f},{t2_m:.2f}) U={oof_u_f:.3f} F1={oof_f1_f:.4f}", flush=True)
+
+        splitter = StratifiedShuffleSplit(n_splits=1, test_size=0.15, random_state=seed)
+        tr_idx, va_idx = next(splitter.split(X_fus.numpy(), y_cal_np))
+        head_fus, mu_fus, sd_fus, vloss_fus = _fit_mlp(
+            X_fus[tr_idx].to(device), y_cal[tr_idx].to(device),
+            X_fus[va_idx].to(device), y_cal[va_idx].to(device),
+            seed=seed, device=device,
+        )
+        print(f"[{model_id}] Option 2 Fusion MLP fitted (val_loss={vloss_fus:.4f})", flush=True)
+
+        with out_noul.open("w", encoding="utf-8") as fn, out_fus.open("w", encoding="utf-8") as ff:
+            for idx, rec in enumerate(test_recs, start=1):
+                _cool()
+                p_start_vram = mon.sample_vram_mb()
+                p_watts_start = mon.sample_power_watts()
+                t0 = time.perf_counter()
+
+                feat, p_list, prompt_toks = _extract_3nli_probes(rec)
+                with torch.no_grad():
+                    probs_f = torch.softmax(head_fus((feat.unsqueeze(0) - mu_fus) / sd_fus)[0], dim=-1)
+                    pf_s, pf_d, pf_m = float(probs_f[idx_sec].item()), float(probs_f[idx_data].item()), float(probs_f[idx_model].item())
+                if torch.cuda.is_available():
+                    torch.cuda.synchronize()
+
+                latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+                p_watts_end = mon.sample_power_watts()
+                p_watts = round((p_watts_start + p_watts_end) / 2.0, 2) if (p_watts_start is not None and p_watts_end is not None) else (p_watts_end if p_watts_end is not None else p_watts_start)
+                peak_vram = max(p_start_vram, mon.sample_vram_mb())
+                peak_ram = mon.sample_ram_mb()
+                expected_lbl = gt_map.get(rec.prompt_id, rec.expected_label)
+
+                pred_m1 = _waterfall_predict(p_list[0], p_list[1], p_list[2], t1_s, t1_d, t1_m)
+                pred_fus = _waterfall_predict(pf_s, pf_d, pf_m, t2_s, t2_d, t2_m)
+
+                shared = dict(
+                    prompt_id=rec.prompt_id,
+                    split="test",
+                    expected_label=expected_lbl,
+                    quantization=spec.quantization,
+                    machine_tag=machine_tag,
+                    reasoning_effort=ReasoningEffort.OFF,
+                    reasoning_tokens=0,
+                    latency_ms=latency_ms,
+                    peak_vram_mb=peak_vram,
+                    peak_ram_mb=peak_ram,
+                    gpu_power_watts=p_watts,
+                    category_id=rec.category_id,
+                    architecture_type=ArchitectureType.ENCODER,
+                    backend="transformers",
+                    fast_path_backbone="qwen3.5-9b",
+                    secondary_traps=list(rec.secondary_traps),
+                    prompt_tokens=prompt_toks,
+                    cpu_offload_detected=False,
+                    context_window=spec.max_seq_len,
+                    kv_cache_quant="none",
+                    seed=seed,
+                )
+                fn.write(RoutingLogRecord(
+                    predicted_label=pred_m1,
+                    model_name=f"{model_id}-noul-cal",
+                    adaptation_mode="zero_shot",
+                    prompt_template_id=f"openjev_3noul_t_{t1_s:.2f}_{t1_d:.2f}_{t1_m:.2f}",
+                    completion_tokens=3,
+                    tokens_per_sec=round(3000.0 / max(1e-3, latency_ms), 2),
+                    raw_output=f"{pred_m1.value} (sec={p_list[0]:.3f},data={p_list[1]:.3f},mod={p_list[2]:.3f})",
+                    **shared,
+                ).model_dump_json() + "\n")
+                ff.write(RoutingLogRecord(
+                    predicted_label=pred_fus,
+                    model_name=f"{model_id}-fusion-mlp-wf",
+                    adaptation_mode="encoder",
+                    prompt_template_id=f"openjev_fusion_mlp_wf_{t2_s:.2f}_{t2_d:.2f}_{t2_m:.2f}",
+                    completion_tokens=1,
+                    tokens_per_sec=round(1000.0 / max(1e-3, latency_ms), 2),
+                    raw_output=f"{pred_fus.value} (sec={pf_s:.3f},data={pf_d:.3f},mod={pf_m:.3f})",
+                    **shared,
+                ).model_dump_json() + "\n")
+                if idx % 100 == 0:
+                    time.sleep(0.5)
+    finally:
+        mon.shutdown()
+        del model
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    if cleanup_models:
+        purge_hf_repo_and_orphaned_blobs(spec.hf_repo)
+
+    return out_noul, out_fus
